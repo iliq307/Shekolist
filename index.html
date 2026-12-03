@@ -7,158 +7,185 @@
 <title>SHEKO MUSIC</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:18px;background:#071426;color:#fff;font-family:Arial;text-align:center}
+body{margin:0;padding:16px;background:#071426;color:white;font-family:Arial;text-align:center}
 h1{color:#e5bd63;letter-spacing:3px}
-.panel{max-width:500px;margin:20px auto;background:#10243d;padding:18px;border:1px solid #bd984c;border-radius:15px}
-.control{margin:20px 0;text-align:left}
-label{display:flex;justify-content:space-between;margin-bottom:9px}
+.panel{max-width:520px;margin:15px auto;padding:18px;background:#10243d;border:1px solid #bd984c;border-radius:15px}
+button,select{font-size:16px;border-radius:8px;padding:12px;border:1px solid #bd984c}
+#start{background:#e5bd63;color:#071426;font-weight:bold;width:100%;margin-bottom:15px}
+select{background:#071426;color:white}
+.control{margin:18px 0;text-align:left}
+label{display:flex;justify-content:space-between;margin-bottom:8px}
 input[type=range]{width:100%;accent-color:#e5bd63}
-input[type=checkbox]{width:22px;height:22px;accent-color:#e5bd63}
-#keyboard{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;max-width:600px;margin:25px auto}
-.key{height:145px;border-radius:0 0 7px 7px;border:1px solid #aaa;background:#fff;color:#111;font-weight:bold;touch-action:none}
-.key.black{background:#17202b;color:#fff;height:105px;border-color:#555}
-.key:active{background:#e5bd63;color:#111}
-button{cursor:pointer}
+#keyboard{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;max-width:600px;margin:20px auto}
+.key{height:135px;background:white;color:#111;border:1px solid #aaa;padding:4px 0;touch-action:none}
+.key.black{background:#182331;color:white;height:100px}
 #status{color:#e5bd63;margin-top:12px}
 </style>
 </head>
 <body>
 <h1>SHEKO MUSIC</h1>
-<p>Expressive Violin Prototype</p>
+<p>Expressive Instrument Engine</p>
 
 <div class="panel">
-  <div class="control">
-    <label>Vibrato <span id="vibratoValue">25%</span></label>
-    <input id="vibrato" type="range" min="0" max="100" value="25">
-  </div>
-  <div class="control">
-    <label>Portamento <span id="portamentoValue">300 ms</span></label>
-    <input id="portamento" type="range" min="0" max="1000" value="300">
-  </div>
-  <div class="control">
-    <label>Expression <span id="expressionValue">75%</span></label>
-    <input id="expression" type="range" min="0" max="100" value="75">
-  </div>
-  <div class="control">
-    <label>Legato <input id="legato" type="checkbox" checked></label>
-  </div>
-  <div id="status">Натисни клавиш, за да свириш</div>
+<button id="start">START AUDIO</button>
+
+<div class="control">
+<label>Mode</label>
+<select id="mode">
+<option value="mono">MONO</option>
+<option value="poly">POLY</option>
+</select>
+</div>
+
+<div class="control">
+<label>Vibrato <span id="vval">25%</span></label>
+<input id="vibrato" type="range" min="0" max="100" value="25">
+</div>
+
+<div class="control">
+<label>Portamento <span id="pval">300 ms</span></label>
+<input id="portamento" type="range" min="0" max="1000" value="300">
+</div>
+
+<div class="control">
+<label>Expression <span id="eval">75%</span></label>
+<input id="expression" type="range" min="0" max="100" value="75">
+</div>
+
+<div class="control">
+<label>Legato <input id="legato" type="checkbox" checked></label>
+</div>
+
+<div id="status">Натисни START AUDIO</div>
 </div>
 
 <div id="keyboard"></div>
 
 <script>
-let audio, voice=null, lfo=null, lfoGain=null;
-let currentNote=null;
+let ctx=null;
+let master=null;
+let voices=new Map();
+let active=new Set();
 
-function startAudio(){
-  if(!audio){
-    audio=new (window.AudioContext||window.webkitAudioContext)();
-  }
-  if(audio.state==="suspended") audio.resume();
+function audioStart(){
+ if(!ctx){
+  ctx=new(window.AudioContext||window.webkitAudioContext)();
+  master=ctx.createGain();
+  master.gain.value=0.7;
+  master.connect(ctx.destination);
+ }
+ if(ctx.state!=="running"){
+  ctx.resume();
+ }
+ document.getElementById("status").textContent="Звукът е включен";
 }
 
-function frequency(note){
-  return 440*Math.pow(2,(note-69)/12);
-}
+document.getElementById("start").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ audioStart();
+});
 
-function startNote(note){
-  startAudio();
-  const now=audio.currentTime;
-  const target=frequency(note);
-  const glide=Number(document.getElementById("portamento").value)/1000;
-  const legato=document.getElementById("legato").checked;
+function freq(n){return 440*Math.pow(2,(n-69)/12)}
 
-  if(voice && legato){
-    voice.frequency.cancelScheduledValues(now);
-    voice.frequency.setTargetAtTime(target,now,Math.max(0.005,glide));
-    currentNote=note;
+function noteOn(n){
+ if(!ctx||ctx.state!=="running")return;
+ const mode=document.getElementById("mode").value;
+ const glide=Number(document.getElementById("portamento").value)/1000;
+ const now=ctx.currentTime;
+
+ if(mode==="mono"){
+  for(const [old,voice] of voices){
+   if(document.getElementById("legato").checked){
+    voice.osc.frequency.cancelScheduledValues(now);
+    voice.osc.frequency.setTargetAtTime(freq(n),now,Math.max(.005,glide));
+    active.delete(old);
+    active.add(n);
+    voices.delete(old);
+    voices.set(n,voice);
     return;
+   }
+   noteOff(old);
   }
+ }
 
-  stopNote();
+ const osc=ctx.createOscillator();
+ const gain=ctx.createGain();
+ const filter=ctx.createBiquadFilter();
+ const lfo=ctx.createOscillator();
+ const depth=ctx.createGain();
 
-  voice=audio.createOscillator();
-  const volume=audio.createGain();
-  const filter=audio.createBiquadFilter();
+ osc.type="sawtooth";
+ osc.frequency.value=freq(n);
+ filter.type="lowpass";
+ filter.frequency.value=3000;
+ gain.gain.setValueAtTime(.001,now);
+ gain.gain.linearRampToValueAtTime(
+  Number(document.getElementById("expression").value)/100*.16,
+  now+.06
+ );
+ lfo.frequency.value=5.5;
+ depth.gain.value=Number(document.getElementById("vibrato").value)*.08;
+ lfo.connect(depth);
+ depth.connect(osc.detune);
+ osc.connect(filter);
+ filter.connect(gain);
+ gain.connect(master);
+ osc.start();
+ lfo.start();
 
-  voice.type="sawtooth";
-  voice.frequency.setValueAtTime(target,now);
-  filter.type="lowpass";
-  filter.frequency.value=3200;
-  filter.Q.value=1.2;
-
-  volume.gain.setValueAtTime(0.001,now);
-  volume.gain.linearRampToValueAtTime(
-    Number(document.getElementById("expression").value)/100*0.18,
-    now+0.08
-  );
-
-  voice.connect(filter);
-  filter.connect(volume);
-  volume.connect(audio.destination);
-
-  lfo=audio.createOscillator();
-  lfoGain=audio.createGain();
-  lfo.type="sine";
-  lfo.frequency.value=5.5;
-  lfoGain.gain.value=Number(document.getElementById("vibrato").value)*0.08;
-  lfo.connect(lfoGain);
-  lfoGain.connect(voice.detune);
-
-  voice.start(now);
-  lfo.start(now);
-  currentNote=note;
+ voices.set(n,{osc,gain,lfo,depth});
+ active.add(n);
 }
 
-function stopNote(){
-  if(!voice)return;
-  const now=audio.currentTime;
-  const oldVoice=voice;
-  const oldLfo=lfo;
-  voice=null;
-  lfo=null;
-  currentNote=null;
-  oldVoice.stop(now+0.15);
-  if(oldLfo)oldLfo.stop(now+0.15);
-}
-
-function releaseNote(){
-  if(!document.getElementById("legato").checked) stopNote();
+function noteOff(n){
+ const v=voices.get(n);
+ if(!v||!ctx)return;
+ const now=ctx.currentTime;
+ v.gain.gain.cancelScheduledValues(now);
+ v.gain.gain.setTargetAtTime(.001,now,.04);
+ v.osc.stop(now+.2);
+ v.lfo.stop(now+.2);
+ voices.delete(n);
+ active.delete(n);
 }
 
 const names=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const keyboard=document.getElementById("keyboard");
 
 for(let n=60;n<84;n++){
-  const key=document.createElement("button");
-  const name=names[n%12];
-  key.className="key"+(name.includes("#")?" black":"");
-  key.textContent=name;
-  key.addEventListener("pointerdown",e=>{
-    e.preventDefault();
-    key.setPointerCapture(e.pointerId);
-    startNote(n);
-  });
-  key.addEventListener("pointerup",e=>{
-    e.preventDefault();
-    releaseNote();
-  });
-  key.addEventListener("pointercancel",releaseNote);
-  keyboard.appendChild(key);
+ const key=document.createElement("button");
+ key.className="key"+(names[n%12].includes("#")?" black":"");
+ key.textContent=names[n%12];
+ key.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  audioStart();
+  noteOn(n);
+ });
+ key.addEventListener("pointerup",e=>{
+  e.preventDefault();
+  if(document.getElementById("mode").value==="poly"||
+     !document.getElementById("legato").checked)noteOff(n);
+ });
+ key.addEventListener("pointercancel",()=>noteOff(n));
+ keyboard.appendChild(key);
 }
 
 document.getElementById("vibrato").oninput=e=>{
-  document.getElementById("vibratoValue").textContent=e.target.value+"%";
-  if(lfoGain)lfoGain.gain.setTargetAtTime(Number(e.target.value)*0.08,audio.currentTime,0.03);
+ document.getElementById("vval").textContent=e.target.value+"%";
+ for(const v of voices.values()){
+  v.depth.gain.setTargetAtTime(Number(e.target.value)*.08,ctx.currentTime,.03);
+ }
 };
 
 document.getElementById("portamento").oninput=e=>{
-  document.getElementById("portamentoValue").textContent=e.target.value+" ms";
+ document.getElementById("pval").textContent=e.target.value+" ms";
 };
 
 document.getElementById("expression").oninput=e=>{
-  document.getElementById("expressionValue").textContent=e.target.value+"%";
+ document.getElementById("eval").textContent=e.target.value+"%";
+ for(const v of voices.values()){
+  v.gain.gain.setTargetAtTime(Number(e.target.value)/100*.16,ctx.currentTime,.03);
+ }
 };
 </script>
 </body>
