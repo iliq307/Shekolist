@@ -1,95 +1,105 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="bg">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sheko Music</title>
 <style>
-body {
-  background:#071426;
-  color:#e5c46b;
-  font-family:Arial;
-  text-align:center;
-  padding:15px;
-}
-h1 { margin-top:25px; }
-.keyboard {
-  display:flex;
-  position:relative;
-  width:100%;
-  height:230px;
-  margin-top:35px;
-}
-.white {
-  flex:1;
-  background:#fff;
-  border:1px solid #222;
-  border-radius:0 0 6px 6px;
-  height:100%;
-  z-index:1;
-}
-.black {
-  position:absolute;
-  top:0;
-  width:4%;
-  height:62%;
-  background:#111;
-  border:1px solid #777;
-  border-radius:0 0 5px 5px;
-  z-index:2;
-}
-button:active { background:#d6b65c; }
+body{background:#071426;color:#e5c46b;font-family:Arial;text-align:center;padding:15px}
+h1{letter-spacing:3px}
+.panel{background:#102541;padding:15px;border-radius:14px;margin:15px 0}
+label{display:block;margin:14px}
+input{width:85%;accent-color:#d6b65c}
+.keyboard{display:flex;position:relative;height:220px;margin-top:30px}
+.white{flex:1;background:white;border:1px solid #222;border-radius:0 0 6px 6px;z-index:1;touch-action:none}
+.black{position:absolute;top:0;width:4%;height:62%;background:#111;border:1px solid #777;border-radius:0 0 5px 5px;z-index:2;touch-action:none}
+button{background:#c9a64b;border:0;padding:12px;border-radius:8px}
 </style>
 </head>
 <body>
 <h1>SHEKO MUSIC</h1>
-<p>Professional Virtual Instruments</p>
-<h2>Virtual Piano – 2 Octaves</h2>
+<p>PROFESSIONAL VIRTUAL INSTRUMENT</p>
+
+<div class="panel">
+<h2>🎻 SHEKO VIOLIN</h2>
+<label>Vibrato <input id="vibrato" type="range" min="0" max="30" value="8"></label>
+<label>Portamento <input id="portamento" type="range" min="0" max="500" value="100"></label>
+<label>Expression <input id="expression" type="range" min="10" max="100" value="70"></label>
+<label>Legato <input id="legato" type="checkbox"></label>
+</div>
+
+<h2>KEYBOARD</h2>
 <div class="keyboard" id="keyboard"></div>
-<p>Touch the keys to play</p>
+<p id="status">Ready to play</p>
 
 <script>
-const keyboard = document.getElementById("keyboard");
-const blackNotes = [1,3,6,8,10,13,15,18,20,22];
-const whiteNotes = [0,2,4,5,7,9,11,12,14,16,17,19,21,23];
+const keyboard=document.getElementById("keyboard");
+const blackNotes=[1,3,6,8,10,13,15,18,20,22];
+const whiteNotes=[0,2,4,5,7,9,11,12,14,16,17,19,21,23];
+let audio=null;
+let active={};
 
-whiteNotes.forEach((note) => {
-  const key = document.createElement("button");
-  key.className = "white";
-  key.addEventListener("pointerdown", () => playNote(60 + note));
-  keyboard.appendChild(key);
-});
-
-blackNotes.forEach((note) => {
-  const key = document.createElement("button");
-  key.className = "black";
-  const whiteBefore = whiteNotes.filter(n => n < note).length;
-  key.style.left = `calc(${(whiteBefore / 14) * 100}% - 2%)`;
-  key.addEventListener("pointerdown", () => playNote(60 + note));
-  keyboard.appendChild(key);
-});
-
-let audio;
-
-function playNote(midi) {
-  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-  if (audio.state === "suspended") audio.resume();
-
-  const osc = audio.createOscillator();
-  const gain = audio.createGain();
-
-  osc.type = "sawtooth";
-  osc.frequency.value = 440 * Math.pow(2,(midi-69)/12);
-
-  gain.gain.setValueAtTime(0.12,audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+1.5);
-
-  osc.connect(gain);
-  gain.connect(audio.destination);
-  osc.start();
-  osc.stop(audio.currentTime+1.5);
+function startAudio(){
+ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+ if(audio.state==="suspended") audio.resume();
 }
+
+function playNote(midi){
+ startAudio();
+ if(active[midi]) return;
+ const osc=audio.createOscillator();
+ const gain=audio.createGain();
+ const vib=audio.createOscillator();
+ const vibGain=audio.createGain();
+ const amount=Number(document.getElementById("vibrato").value);
+ const volume=Number(document.getElementById("expression").value)/100;
+ osc.type="sawtooth";
+ osc.frequency.value=440*Math.pow(2,(midi-69)/12);
+ vib.frequency.value=5;
+ vibGain.gain.value=amount;
+ vib.connect(vibGain);
+ vibGain.connect(osc.frequency);
+ gain.gain.setValueAtTime(0.001,audio.currentTime);
+ gain.gain.exponentialRampToValueAtTime(volume*0.16,audio.currentTime+0.08);
+ osc.connect(gain);
+ gain.connect(audio.destination);
+ osc.start();
+ vib.start();
+ active[midi]={osc,gain,vib};
+ document.getElementById("status").textContent="Playing violin";
+}
+
+function stopNote(midi){
+ const item=active[midi];
+ if(!item||!audio)return;
+ const now=audio.currentTime;
+ item.gain.gain.cancelScheduledValues(now);
+ item.gain.gain.setTargetAtTime(0.001,now,0.12);
+ item.osc.stop(now+0.5);
+ item.vib.stop(now+0.5);
+ delete active[midi];
+}
+
+function makeKey(midi,isBlack){
+ const key=document.createElement("button");
+ key.className=isBlack?"black":"white";
+ key.setAttribute("aria-label","MIDI note "+midi);
+ if(isBlack){
+  const before=whiteNotes.filter(n=>n<midi-60).length;
+  key.style.left=`calc(${before/14*100}% - 2%)`;
+ }
+ key.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  key.setPointerCapture(e.pointerId);
+  playNote(midi);
+ });
+ key.addEventListener("pointerup",()=>stopNote(midi));
+ key.addEventListener("pointercancel",()=>stopNote(midi));
+ keyboard.appendChild(key);
+}
+whiteNotes.forEach(n=>makeKey(60+n,false));
+blackNotes.forEach(n=>makeKey(60+n,true));
 </script>
 </body>
 </html>
