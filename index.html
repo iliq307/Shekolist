@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheko Music</title>
+<style>
+body {
+  background: #071426;
+  color: #e5c46b;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 20px;
+}
+button {
+  background: #c9a64b;
+  color: #071426;
+  padding: 15px 25px;
+  margin: 10px;
+  border: none;
+  border-radius: 10px;
+}
+</style>
+</head>
+<body>
+<h1>SHEKO MUSIC</h1>
+<h2>Professional Virtual Violin</h2>
+<p>Portamento • Legato • Vibrato</p>
+<button onclick="playNote(440)">Play A</button>
+<button onclick="playNote(523.25)">Play C</button>
+<script>
+let audio;
+function playNote(freq) {
+  audio = audio || new AudioContext();
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.value = freq;
+  gain.gain.value = 0.1;
+  osc.connect(gain);
+  gain.connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + 1);
+}
+</script>
+</body>
+</html>
