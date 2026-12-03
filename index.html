@@ -17,8 +17,9 @@ select{background:#071426;color:white}
 label{display:flex;justify-content:space-between;margin-bottom:8px}
 input[type=range]{width:100%;accent-color:#e5bd63}
 #keyboard{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;max-width:600px;margin:20px auto}
-.key{height:135px;background:white;color:#111;border:1px solid #aaa;padding:4px 0;touch-action:none}
+.key{height:135px;background:white;color:#111;border:1px solid #aaa;padding:4px 0;touch-action:none;user-select:none}
 .key.black{background:#182331;color:white;height:100px}
+.key.active{background:#e5bd63;color:#071426}
 #status{color:#e5bd63;margin-top:12px}
 </style>
 </head>
@@ -55,59 +56,32 @@ input[type=range]{width:100%;accent-color:#e5bd63}
 <div class="control">
 <label>Legato <input id="legato" type="checkbox" checked></label>
 </div>
-
 <div id="status">Натисни START AUDIO</div>
 </div>
 
 <div id="keyboard"></div>
 
 <script>
-let ctx=null;
-let master=null;
+let ctx=null, master=null;
 let voices=new Map();
-let active=new Set();
+let pointerNotes=new Map();
+let monoNote=null;
 
 function audioStart(){
  if(!ctx){
   ctx=new(window.AudioContext||window.webkitAudioContext)();
   master=ctx.createGain();
-  master.gain.value=0.7;
+  master.gain.value=.7;
   master.connect(ctx.destination);
  }
- if(ctx.state!=="running"){
-  ctx.resume();
- }
+ if(ctx.state!=="running")ctx.resume();
  document.getElementById("status").textContent="Звукът е включен";
 }
 
-document.getElementById("start").addEventListener("pointerdown",e=>{
- e.preventDefault();
- audioStart();
-});
+function frequency(n){return 440*Math.pow(2,(n-69)/12)}
 
-function freq(n){return 440*Math.pow(2,(n-69)/12)}
-
-function noteOn(n){
- if(!ctx||ctx.state!=="running")return;
- const mode=document.getElementById("mode").value;
- const glide=Number(document.getElementById("portamento").value)/1000;
+function makeVoice(n){
  const now=ctx.currentTime;
-
- if(mode==="mono"){
-  for(const [old,voice] of voices){
-   if(document.getElementById("legato").checked){
-    voice.osc.frequency.cancelScheduledValues(now);
-    voice.osc.frequency.setTargetAtTime(freq(n),now,Math.max(.005,glide));
-    active.delete(old);
-    active.add(n);
-    voices.delete(old);
-    voices.set(n,voice);
-    return;
-   }
-   noteOff(old);
-  }
- }
-
  const osc=ctx.createOscillator();
  const gain=ctx.createGain();
  const filter=ctx.createBiquadFilter();
@@ -115,16 +89,16 @@ function noteOn(n){
  const depth=ctx.createGain();
 
  osc.type="sawtooth";
- osc.frequency.value=freq(n);
+ osc.frequency.setValueAtTime(frequency(n),now);
  filter.type="lowpass";
  filter.frequency.value=3000;
  gain.gain.setValueAtTime(.001,now);
  gain.gain.linearRampToValueAtTime(
-  Number(document.getElementById("expression").value)/100*.16,
-  now+.06
+  Number(expression.value)/100*.16,now+.04
  );
  lfo.frequency.value=5.5;
- depth.gain.value=Number(document.getElementById("vibrato").value)*.08;
+ depth.gain.value=Number(vibrato.value)*.08;
+
  lfo.connect(depth);
  depth.connect(osc.detune);
  osc.connect(filter);
@@ -133,24 +107,55 @@ function noteOn(n){
  osc.start();
  lfo.start();
 
- voices.set(n,{osc,gain,lfo,depth});
- active.add(n);
+ return {osc,gain,lfo,depth};
+}
+
+function releaseVoice(n){
+ const v=voices.get(n);
+ if(!v)return;
+ const now=ctx.currentTime;
+ v.gain.gain.cancelScheduledValues(now);
+ v.gain.gain.setTargetAtTime(.001,now,.025);
+ v.osc.stop(now+.12);
+ v.lfo.stop(now+.12);
+ voices.delete(n);
+}
+
+function noteOn(n){
+ audioStart();
+ const mode=document.getElementById("mode").value;
+ const glide=Number(portamento.value)/1000;
+
+ if(mode==="mono"){
+  if(monoNote!==null && voices.has(monoNote)){
+   const v=voices.get(monoNote);
+   voices.delete(monoNote);
+   v.osc.frequency.cancelScheduledValues(ctx.currentTime);
+   v.osc.frequency.setTargetAtTime(frequency(n),ctx.currentTime,Math.max(.005,glide));
+   voices.set(n,v);
+   monoNote=n;
+   return;
+  }
+ }
+ const v=makeVoice(n);
+ voices.set(n,v);
+ if(mode==="mono")monoNote=n;
 }
 
 function noteOff(n){
- const v=voices.get(n);
- if(!v||!ctx)return;
- const now=ctx.currentTime;
- v.gain.gain.cancelScheduledValues(now);
- v.gain.gain.setTargetAtTime(.001,now,.04);
- v.osc.stop(now+.2);
- v.lfo.stop(now+.2);
- voices.delete(n);
- active.delete(n);
+ if(!voices.has(n))return;
+ if(document.getElementById("mode").value==="mono"){
+  if(monoNote!==n)return;
+  monoNote=null;
+ }
+ releaseVoice(n);
 }
 
 const names=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const keyboard=document.getElementById("keyboard");
+const vibrato=document.getElementById("vibrato");
+const portamento=document.getElementById("portamento");
+const expression=document.getElementById("expression");
 
 for(let n=60;n<84;n++){
  const key=document.createElement("button");
@@ -158,35 +163,45 @@ for(let n=60;n<84;n++){
  key.textContent=names[n%12];
  key.addEventListener("pointerdown",e=>{
   e.preventDefault();
-  audioStart();
+  key.setPointerCapture(e.pointerId);
+  pointerNotes.set(e.pointerId,n);
+  key.classList.add("active");
   noteOn(n);
  });
- key.addEventListener("pointerup",e=>{
-  e.preventDefault();
-  if(document.getElementById("mode").value==="poly"||
-     !document.getElementById("legato").checked)noteOff(n);
- });
- key.addEventListener("pointercancel",()=>noteOff(n));
+ function end(e){
+  if(!pointerNotes.has(e.pointerId))return;
+  const note=pointerNotes.get(e.pointerId);
+  pointerNotes.delete(e.pointerId);
+  key.classList.remove("active");
+  noteOff(note);
+ }
+ key.addEventListener("pointerup",end);
+ key.addEventListener("pointercancel",end);
+ key.addEventListener("lostpointercapture",end);
  keyboard.appendChild(key);
 }
 
-document.getElementById("vibrato").oninput=e=>{
+vibrato.oninput=e=>{
  document.getElementById("vval").textContent=e.target.value+"%";
- for(const v of voices.values()){
+ if(!ctx)return;
+ for(const v of voices.values())
   v.depth.gain.setTargetAtTime(Number(e.target.value)*.08,ctx.currentTime,.03);
- }
 };
-
-document.getElementById("portamento").oninput=e=>{
+portamento.oninput=e=>{
  document.getElementById("pval").textContent=e.target.value+" ms";
 };
-
-document.getElementById("expression").oninput=e=>{
+expression.oninput=e=>{
  document.getElementById("eval").textContent=e.target.value+"%";
- for(const v of voices.values()){
+ if(!ctx)return;
+ for(const v of voices.values())
   v.gain.gain.setTargetAtTime(Number(e.target.value)/100*.16,ctx.currentTime,.03);
- }
 };
+
+document.getElementById("mode").onchange=()=>{
+ for(const n of [...voices.keys()])releaseVoice(n);
+ monoNote=null;
+};
+document.getElementById("start").addEventListener("click",audioStart);
 </script>
 </body>
 </html>
