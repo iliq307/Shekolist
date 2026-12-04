@@ -1,20 +1,247 @@
-function releaseNote(pointerId){
- const item=voices.get(pointerId);
- if(!item)return;
 
- item.key.classList.remove("active");
- voices.delete(pointerId);
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHEKO MUSIC</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071426;color:#f5d58a;font-family:Arial,sans-serif;padding:16px}
+h1{text-align:center;letter-spacing:4px}
+.panel{background:#102541;border:1px solid #b68b3c;border-radius:14px;padding:14px;margin:12px 0}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{display:block;font-size:13px;margin-bottom:7px}
+input,select{width:100%;accent-color:#e0b65c}
+button{background:#d5a94f;color:#10203a;border:0;border-radius:9px;padding:10px;font-weight:bold}
+#status{text-align:center;color:#fff;margin:12px}
+.keyboard{display:flex;position:relative;height:190px;overflow-x:auto;touch-action:pan-x;background:#111;border-radius:8px}
+.key{flex:0 0 42px;height:180px;background:#fff;border:1px solid #222;border-radius:0 0 5px 5px;position:relative;z-index:1}
+.key.black{background:#111;height:112px;width:27px;flex:0 0 27px;margin-left:-13px;margin-right:-14px;z-index:2;border:1px solid #555}
+.key.active{background:#d5a94f!important}
+.key.black.active{background:#9b702a!important}
+.small{font-size:12px;color:#d4dbea}
+</style>
+</head>
+<body>
+<h1>SHEKO MUSIC</h1>
+<div class="panel">
+  <label>Режим</label>
+  <select id="mode">
+    <option value="mono">MONO</option>
+    <option value="poly">POLY</option>
+  </select>
+  <p id="status">Sheko Music е готова</p>
+</div>
 
- if(mode==="poly"){
-  stopVoice(item.voice);
+<div class="panel controls">
+  <div><label>Volume</label><input id="volume" type="range" min="0" max="1" step=".01" value=".8"></div>
+  <div><label>Bow / Tone</label><input id="bow" type="range" min="0" max="1" step=".01" value=".75"></div>
+  <div><label>Attack</label><input id="attack" type="range" min=".01" max=".5" step=".01" value=".08"></div>
+  <div><label>Release</label><input id="release" type="range" min=".3" max="1.5" step=".01" value=".3"></div>
+  <div><label>Portamento</label><input id="porta" type="range" min="0" max="1" step=".01" value=".25"></div>
+  <div><label>Vibrato</label><input id="vibrato" type="range" min="0" max="1" step=".01" value=".25"></div>
+  <div><label>Pitch Bend Range</label><select id="bendRange"><option value="2">±2</option><option value="7">±7</option><option value="12">±12</option></select></div>
+  <div><label>Pitch Bend</label><input id="bend" type="range" min="-100" max="100" value="0"></div>
+  <div><label>Ribbon</label><input id="ribbon" type="range" min="-100" max="100" value="0"></div>
+</div>
+
+<div class="panel">
+  <label>Клавиатура – натисни и задръж клавиш</label>
+  <div class="keyboard" id="keyboard"></div>
+  <p class="small">Звукът използва твоя WAV семпъл. За най-добър резултат използвай слушалки.</p>
+</div>
+
+<script>
+const SAMPLE="LLVln_ArcoVib_A3_f.wav";
+let ctx=null,buffer=null;
+let mode="mono",volume=.8,bow=.75,attack=.08,release=.3,porta=.25,vibrato=.25,bendRange=2,bendValue=0,ribbonValue=0;
+let monoVoice=null;
+const voices=new Map();
+const held=new Map();
+const statusText=document.getElementById("status");
+const keyboard=document.getElementById("keyboard");
+const activePointers=new Set();
+
+async function prepareAudio(){
+ if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+ if(ctx.state==="suspended")await ctx.resume();
+ if(!buffer){
+  const r=await fetch(SAMPLE);
+  if(!r.ok)throw Error("WAV файлът не е намерен");
+  buffer=await ctx.decodeAudioData(await r.arrayBuffer());
+ }
+}
+
+function bendSemitones(){return (bendValue+ribbonValue)/100*bendRange}
+
+function applyPitch(v){
+ if(!v||!ctx)return;
+ const rate=v.baseRate*Math.pow(2,bendSemitones()/12);
+ v.source.playbackRate.setTargetAtTime(rate,ctx.currentTime,.015);
+}
+
+function updatePitches(){
+ if(monoVoice)applyPitch(monoVoice);
+ voices.forEach(applyPitch);
+}
+
+function makeVoice(note){
+ const source=ctx.createBufferSource();
+ source.buffer=buffer;
+ source.loop=true;
+ const gain=ctx.createGain();
+ const filter=ctx.createBiquadFilter();
+ filter.type="lowpass";
+ filter.frequency.value=900+bow*8500;
+ const lfo=ctx.createOscillator();
+ const lfoGain=ctx.createGain();
+ lfo.frequency.value=5.2;
+ lfoGain.gain.value=vibrato*.012;
+ lfo.connect(lfoGain);
+ lfoGain.connect(source.playbackRate);
+ source.connect(filter);
+ filter.connect(gain);
+ gain.connect(ctx.destination);
+ const baseRate=Math.pow(2,(note-57)/12);
+ source.playbackRate.value=baseRate;
+ const v={source,gain,filter,lfo,note,baseRate,stopping:false};
+ source.start();
+ lfo.start();
+ const now=ctx.currentTime;
+ gain.gain.setValueAtTime(0,now);
+ gain.gain.linearRampToValueAtTime(volume,now+attack);
+ return v;
+}
+
+function changeNote(v,note){
+ if(!v||v.stopping)return;
+ const now=ctx.currentTime;
+ const rate=Math.pow(2,(note-57)/12)*Math.pow(2,bendSemitones()/12);
+ const p=v.source.playbackRate;
+ p.cancelScheduledValues(now);
+ p.setValueAtTime(p.value,now);
+ if(porta>0)p.linearRampToValueAtTime(rate,now+porta*.7);
+ else p.setValueAtTime(rate,now);
+ v.note=note;
+ v.baseRate=Math.pow(2,(note-57)/12);
+}
+
+function stopVoice(v){
+ if(!v||v.stopping)return;
+ v.stopping=true;
+ const now=ctx.currentTime,end=now+release;
+ const g=v.gain.gain;
+ g.cancelScheduledValues(now);
+ g.setValueAtTime(g.value,now);
+ g.linearRampToValueAtTime(0,end);
+ v.source.stop(end+.03);
+ v.lfo.stop(end+.03);
+}
+
+function noteName(n){
+ const names=["До","До#","Ре","Ре#","Ми","Фа","Фа#","Сол","Сол#","Ла","Ла#","Си"];
+ return names[n%12]+" "+(Math.floor(n/12)-1);
+}
+
+async function startNote(note,pointerId,key){
+ if(activePointers.has(pointerId))return;
+ activePointers.add(pointerId);
+ try{await prepareAudio()}catch(e){
+  activePointers.delete(pointerId);
+  statusText.textContent="Провери WAV файла";
+  return;
+ }
+ if(!activePointers.has(pointerId))return;
+ held.set(pointerId,{note,key});
+ if(mode==="mono"){
+  if(!monoVoice)monoVoice=makeVoice(note);
+  else changeNote(monoVoice,note);
+  applyPitch(monoVoice);
  }else{
-  if(voices.size===0 && monoVoice){
+  const v=makeVoice(note);
+  voices.set(pointerId,v);
+  applyPitch(v);
+ }
+ key.classList.add("active");
+ statusText.textContent="Свири: "+noteName(note);
+}
+
+function releaseNote(pointerId){
+ activePointers.delete(pointerId);
+ const item=held.get(pointerId);
+ if(!item)return;
+ held.delete(pointerId);
+ item.key.classList.remove("active");
+ if(mode==="mono"){
+  if(held.size){
+   const last=Array.from(held.values()).pop();
+   changeNote(monoVoice,last.note);
+   last.key.classList.add("active");
+  }else if(monoVoice){
    stopVoice(monoVoice);
    monoVoice=null;
   }
+ }else{
+  const v=voices.get(pointerId);
+  if(v)stopVoice(v);
+  voices.delete(pointerId);
  }
+ if(!held.size)statusText.textContent="Sheko Music е готова";
+}
 
- if(voices.size===0){
-  statusText.textContent="Sheko Music е готова";
+function makeKeyboard(){
+ const black=[1,3,6,8,10];
+ for(let n=48;n<=83;n++){
+  const key=document.createElement("div");
+  key.className="key"+(black.includes(n%12)?" black":"");
+  key.dataset.note=n;
+  key.title=noteName(n);
+  key.addEventListener("pointerdown",e=>{
+   e.preventDefault();
+   key.setPointerCapture(e.pointerId);
+   startNote(n,e.pointerId,key);
+  });
+  key.addEventListener("pointerup",e=>releaseNote(e.pointerId));
+  key.addEventListener("pointercancel",e=>releaseNote(e.pointerId));
+  key.addEventListener("lostpointercapture",e=>releaseNote(e.pointerId));
+  keyboard.appendChild(key);
  }
 }
+
+function control(id,fn){
+ document.getElementById(id).addEventListener("input",e=>fn(Number(e.target.value)));
+}
+
+document.getElementById("mode").addEventListener("change",e=>{
+ if(held.size)statusText.textContent="Отпусни клавишите";
+ else mode=e.target.value;
+});
+
+control("volume",v=>volume=v);
+control("bow",v=>{
+ bow=v;
+ if(ctx){
+  const f=900+bow*8500;
+  if(monoVoice)monoVoice.filter.frequency.setTargetAtTime(f,ctx.currentTime,.02);
+  voices.forEach(v=>v.filter.frequency.setTargetAtTime(f,ctx.currentTime,.02));
+ }
+});
+control("attack",v=>attack=v);
+control("release",v=>release=v);
+control("porta",v=>porta=v);
+control("vibrato",v=>{
+ vibrato=v;
+ if(monoVoice)monoVoice.lfo.frequency.value=5.2;
+ voices.forEach(x=>x.lfo.frequency.value=5.2);
+});
+document.getElementById("bendRange").addEventListener("change",e=>{
+ bendRange=Number(e.target.value);updatePitches();
+});
+control("bend",v=>{bendValue=v;updatePitches()});
+control("ribbon",v=>{ribbonValue=v;updatePitches()});
+
+makeKeyboard();
+</script>
+</body>
+</html>
