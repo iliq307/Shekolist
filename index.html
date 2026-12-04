@@ -31,8 +31,7 @@ button{
 button.selected{background:#d9b45f;color:#071426}
 .keyboard-scroll{
  overflow-x:auto;overflow-y:hidden;
- padding:15px 0 25px;
- touch-action:pan-x;
+ padding:15px 0 25px;touch-action:pan-x;
 }
 .keys-inner{
  position:relative;height:205px;width:924px;margin:auto;
@@ -61,8 +60,7 @@ button.selected{background:#d9b45f;color:#071426}
  height:58px;margin:12px 4px;
  border:2px solid #c9a24e;border-radius:12px;
  background:linear-gradient(90deg,#172e4b,#d9b45f,#172e4b);
- touch-action:none;position:relative;
- overflow:hidden;
+ touch-action:none;position:relative;overflow:hidden;
 }
 .ribbon:after{
  content:"";position:absolute;left:50%;top:0;bottom:0;
@@ -93,6 +91,24 @@ button.selected{background:#d9b45f;color:#071426}
   <label>VOLUME</label>
   <input id="volume" type="range" min="0" max="1"
    step="0.01" value="0.8">
+ </div>
+
+ <div class="control">
+  <label>BOW PRESSURE – СИЛА НА ЛЪКА</label>
+  <input id="bow" type="range" min="0" max="1"
+   step="0.01" value="0.75">
+ </div>
+
+ <div class="control">
+  <label>BOW ATTACK – НАЧАЛО НА ЛЪКА</label>
+  <input id="attack" type="range" min="0.01" max="0.5"
+   step="0.01" value="0.08">
+ </div>
+
+ <div class="control">
+  <label>BOW RELEASE – КРАЙ НА ЛЪКА</label>
+  <input id="release" type="range" min="0.05" max="1.5"
+   step="0.01" value="0.35">
  </div>
 
  <div class="control">
@@ -141,6 +157,9 @@ let ctx=null;
 let buffer=null;
 let mode="mono";
 let volume=0.8;
+let bow=0.75;
+let attack=0.08;
+let release=0.35;
 let porta=0.25;
 let vibrato=0.25;
 let bendRange=2;
@@ -156,11 +175,11 @@ async function prepareAudio(){
   ctx=new (window.AudioContext||window.webkitAudioContext)();
  }
  if(ctx.state==="suspended") await ctx.resume();
+
  if(!buffer){
   const response=await fetch(SAMPLE);
   if(!response.ok) throw new Error("WAV файлът не е намерен");
-  const data=await response.arrayBuffer();
-  buffer=await ctx.decodeAudioData(data);
+  buffer=await ctx.decodeAudioData(await response.arrayBuffer());
  }
 }
 
@@ -174,22 +193,38 @@ function totalBend(){
  return (bendValue+ribbonValue)/100*bendRange;
 }
 
+function targetGain(){
+ return volume*(0.2+bow*0.8);
+}
+
 function applyPitch(voice){
- if(!voice || !ctx) return;
- const semitones=totalBend();
- const rate=voice.baseRate*Math.pow(2,semitones/12);
+ if(!voice || !ctx)return;
+
+ const rate=voice.baseRate*Math.pow(2,totalBend()/12);
  const now=ctx.currentTime;
- const param=voice.source.playbackRate;
- param.cancelScheduledValues(now);
- param.setTargetAtTime(rate,now,0.015);
+
+ voice.source.playbackRate.setTargetAtTime(
+  rate,now,0.015
+ );
 }
 
 function updateAllPitches(){
  if(mode==="mono"){
-  if(monoVoice) applyPitch(monoVoice);
+  if(monoVoice)applyPitch(monoVoice);
  }else{
   voices.forEach(item=>applyPitch(item.voice));
  }
+}
+
+function updateVoice(voice){
+ if(!voice)return;
+ const now=ctx.currentTime;
+ voice.gain.gain.setTargetAtTime(
+  targetGain(),now,0.03
+ );
+ voice.lfoGain.gain.setTargetAtTime(
+  vibrato*0.012,now,0.03
+ );
 }
 
 function makeVoice(note){
@@ -198,55 +233,87 @@ function makeVoice(note){
  source.loop=true;
 
  const gain=ctx.createGain();
- gain.gain.value=volume;
+ gain.gain.value=0;
+
+ const filter=ctx.createBiquadFilter();
+ filter.type="lowpass";
+ filter.frequency.value=5000;
+ filter.Q.value=0.7;
 
  const lfo=ctx.createOscillator();
  const lfoGain=ctx.createGain();
+
  lfo.frequency.value=5.2;
  lfoGain.gain.value=vibrato*0.012;
 
  lfo.connect(lfoGain);
  lfoGain.connect(source.playbackRate);
- source.connect(gain);
+
+ source.connect(filter);
+ filter.connect(gain);
  gain.connect(ctx.destination);
 
  const baseRate=Math.pow(2,(note-57)/12);
  source.playbackRate.value=baseRate;
 
- lfo.start();
- source.start();
+ const voice={
+  source,gain,filter,lfo,lfoGain,note,baseRate
+ };
 
- return {source,gain,lfo,lfoGain,note,baseRate};
+ source.start();
+ lfo.start();
+
+ const now=ctx.currentTime;
+ gain.gain.setValueAtTime(0,now);
+ gain.gain.linearRampToValueAtTime(
+  targetGain(),now+attack
+ );
+
+ filter.frequency.setTargetAtTime(
+  2500+bow*5000,now,0.04
+ );
+
+ return voice;
 }
 
 function changeNote(voice,note){
  const newRate=Math.pow(2,(note-57)/12);
  const now=ctx.currentTime;
  const param=voice.source.playbackRate;
- const current=param.value;
+
+ const target=newRate*Math.pow(2,totalBend()/12);
 
  param.cancelScheduledValues(now);
- param.setValueAtTime(current,now);
+ param.setValueAtTime(param.value,now);
 
  if(porta>0){
   param.linearRampToValueAtTime(
-   newRate*Math.pow(2,totalBend()/12),
-   now+porta*0.7
+   target,now+porta*0.7
   );
  }else{
-  param.setValueAtTime(
-   newRate*Math.pow(2,totalBend()/12),now
-  );
+  param.setValueAtTime(target,now);
  }
+
  voice.note=note;
  voice.baseRate=newRate;
 }
 
 function stopVoice(voice){
- if(!voice)return;
+ if(!voice || voice.stopping)return;
+ voice.stopping=true;
+
+ const now=ctx.currentTime;
+ const end=now+release;
+
+ voice.gain.gain.cancelScheduledValues(now);
+ voice.gain.gain.setValueAtTime(
+  Math.max(0,voice.gain.gain.value),now
+ );
+ voice.gain.gain.linearRampToValueAtTime(0,end);
+
  try{
-  voice.source.stop();
-  voice.lfo.stop();
+  voice.source.stop(end+0.03);
+  voice.lfo.stop(end+0.03);
  }catch(e){}
 }
 
@@ -265,6 +332,7 @@ async function startNote(note,pointerId,key){
    monoVoice=makeVoice(note);
    applyPitch(monoVoice);
   }
+
   voices.set(pointerId,{voice:monoVoice,key});
  }else{
   const voice=makeVoice(note);
@@ -281,15 +349,15 @@ function releaseNote(pointerId){
  if(!item)return;
 
  item.key.classList.remove("active");
+ voices.delete(pointerId);
 
  if(mode==="poly"){
   stopVoice(item.voice);
-  voices.delete(pointerId);
  }else{
-  stopVoice(monoVoice);
-  monoVoice=null;
-  voices.forEach(v=>v.key.classList.remove("active"));
-  voices.clear();
+  if(voices.size===0){
+   stopVoice(monoVoice);
+   monoVoice=null;
+  }
  }
 
  if(voices.size===0){
@@ -304,11 +372,19 @@ function noteName(midi){
 }
 
 function stopAll(){
- voices.forEach(v=>stopVoice(v.voice));
- voices.forEach(v=>v.key.classList.remove("active"));
+ const unique=new Set();
+ voices.forEach(v=>{
+  v.key.classList.remove("active");
+  unique.add(v.voice);
+ });
+ unique.forEach(stopVoice);
+
  voices.clear();
- if(monoVoice)stopVoice(monoVoice);
- monoVoice=null;
+
+ if(monoVoice){
+  stopVoice(monoVoice);
+  monoVoice=null;
+ }
 }
 
 document.getElementById("mono").onclick=()=>{
@@ -327,11 +403,30 @@ document.getElementById("poly").onclick=()=>{
 
 document.getElementById("volume").oninput=e=>{
  volume=Number(e.target.value);
- if(mode==="mono" && monoVoice){
-  monoVoice.gain.gain.value=volume;
- }else{
-  voices.forEach(v=>v.voice.gain.gain.value=volume);
- }
+ if(monoVoice)updateVoice(monoVoice);
+ voices.forEach(v=>updateVoice(v.voice));
+};
+
+document.getElementById("bow").oninput=e=>{
+ bow=Number(e.target.value);
+
+ const update=v=>{
+  updateVoice(v);
+  v.filter.frequency.setTargetAtTime(
+   2500+bow*5000,ctx.currentTime,0.04
+  );
+ };
+
+ if(monoVoice)update(monoVoice);
+ voices.forEach(v=>update(v.voice));
+};
+
+document.getElementById("attack").oninput=e=>{
+ attack=Number(e.target.value);
+};
+
+document.getElementById("release").oninput=e=>{
+ release=Number(e.target.value);
 };
 
 document.getElementById("porta").oninput=e=>{
@@ -340,11 +435,8 @@ document.getElementById("porta").oninput=e=>{
 
 document.getElementById("vibrato").oninput=e=>{
  vibrato=Number(e.target.value);
- const update=v=>{
-  v.lfoGain.gain.value=vibrato*0.012;
- };
- if(monoVoice)update(monoVoice);
- voices.forEach(v=>update(v.voice));
+ if(monoVoice)updateVoice(monoVoice);
+ voices.forEach(v=>updateVoice(v.voice));
 };
 
 document.getElementById("bendRange").oninput=e=>{
@@ -365,9 +457,11 @@ const ribbon=document.getElementById("ribbon");
 function setRibbon(e){
  const rect=ribbon.getBoundingClientRect();
  const x=Math.max(0,Math.min(rect.width,e.clientX-rect.left));
- ribbonValue=((x/rect.width)*200)-100;
+ ribbonValue=(x/rect.width)*200-100;
+
  document.getElementById("ribbonText").textContent=
   (ribbonValue*bendRange/100).toFixed(2)+" полутона";
+
  updateAllPitches();
 }
 
