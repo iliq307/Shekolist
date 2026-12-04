@@ -6,38 +6,130 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sheko Music</title>
 <style>
-body{background:#071426;color:#e8c477;font-family:Arial;text-align:center;padding:25px}
-button{background:#d6aa52;border:0;padding:16px;border-radius:10px;font-size:17px}
+*{box-sizing:border-box}
+body{
+  margin:0;background:#071426;color:#fff;
+  font-family:Arial,sans-serif;text-align:center;
+}
+header{padding:20px;color:#e4bd68}
+h1{margin:0;font-size:30px}
+#status{padding:12px;color:#e4bd68}
+.controls{padding:12px}
+button{
+  background:#c9a24e;color:#071426;border:0;
+  border-radius:8px;padding:12px 18px;
+  font-weight:bold;margin:5px;
+}
+.keyboard{
+  display:flex;justify-content:center;
+  height:230px;padding:10px;overflow-x:auto;
+}
+.key{
+  position:relative;min-width:42px;height:190px;
+  background:#fff;border:1px solid #222;
+  border-radius:0 0 6px 6px;color:#111;
+  display:flex;align-items:end;justify-content:center;
+  padding-bottom:12px;touch-action:none;
+}
+.key.black{
+  background:#111;color:white;height:120px;
+  min-width:27px;margin-left:-14px;margin-right:-14px;
+  z-index:2;
+}
+.key.active{background:#d7b45d}
 </style>
 </head>
 <body>
-<h1>🎻 SHEKO MUSIC</h1>
-<h3>Real Violin Sample Test</h3>
-<button onclick="play()">PLAY VIOLIN</button>
-<p id="status">Ready</p>
+<header>
+<h1>SHEKO MUSIC</h1>
+<p>REAL SOLO VIOLIN</p>
+</header>
+
+<div id="status">Зареждане на цигулката...</div>
+
+<div class="controls">
+<button onclick="setVolume(0.8)">Сила +</button>
+<button onclick="setVolume(0.4)">Сила -</button>
+</div>
+
+<div class="keyboard" id="keyboard"></div>
+
 <script>
-let audio;
-async function play(){
- const status=document.getElementById("status");
- try{
-  if(!audio){
-   status.textContent="Loading violin...";
-   const response=await fetch("./373749__sgossner__solo-violin-vibrato-sustain-a4-llvln_arcovib_a4_p.wav");
-   if(!response.ok)throw Error("WAV file not found");
-   const data=await response.arrayBuffer();
-   const context=new AudioContext();
-   audio=await context.decodeAudioData(data);
-   window.ctx=context;
-  }
-  const source=ctx.createBufferSource();
-  source.buffer=audio;
-  source.connect(ctx.destination);
-  source.start();
-  status.textContent="Violin sample loaded!";
- }catch(e){
-  status.textContent="Error: "+e.message;
- }
+const notes = [
+"C3","D3","E3","F3","G3","A3","B3",
+"C4","D4","E4","F4","G4","A4","B4",
+"C5","D5","E5","F5","G5","A5","B5"
+];
+
+const samples = {};
+let volume = 0.8;
+
+function loadNote(note){
+  if(samples[note]) return samples[note];
+
+  const file = `LLVln_ArcoVib_${note}_f.wav`;
+  const audio = new Audio(file);
+  audio.preload = "auto";
+  audio.loop = false;
+  audio.volume = volume;
+  samples[note] = audio;
+  return audio;
 }
+
+function startNote(note, key){
+  const audio = loadNote(note);
+  audio.pause();
+  audio.currentTime = 0;
+  audio.volume = volume;
+  audio.play().catch(()=> {
+    document.getElementById("status").textContent =
+      "Неуспешно зареждане: " + note;
+  });
+  key.classList.add("active");
+  document.getElementById("status").textContent =
+    "Свири: " + note;
+}
+
+function stopNote(note, key){
+  const audio = samples[note];
+  if(audio){
+    audio.pause();
+    audio.currentTime = 0;
+  }
+  key.classList.remove("active");
+}
+
+function setVolume(v){
+  volume = v;
+  Object.values(samples).forEach(a=>a.volume=v);
+}
+
+const keyboard = document.getElementById("keyboard");
+
+notes.forEach(note=>{
+  const key = document.createElement("div");
+  key.className = "key";
+  key.textContent = note;
+
+  key.addEventListener("pointerdown",e=>{
+    e.preventDefault();
+    key.setPointerCapture(e.pointerId);
+    startNote(note,key);
+  });
+
+  key.addEventListener("pointerup",()=>{
+    stopNote(note,key);
+  });
+
+  key.addEventListener("pointercancel",()=>{
+    stopNote(note,key);
+  });
+
+  keyboard.appendChild(key);
+});
+
+document.getElementById("status").textContent =
+  "Sheko Music е готова.";
 </script>
 </body>
 </html>
