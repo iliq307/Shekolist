@@ -6,133 +6,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sheko Music</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#071426;color:#f5d58a;font-family:Arial;text-align:center;padding:18px}
-h1{font-size:30px}
-.panel{background:#10233b;padding:18px;border-radius:16px;margin:15px auto;max-width:600px}
-button{background:#d6aa52;border:0;border-radius:9px;padding:12px;margin:5px;font-weight:bold}
-input{width:85%;accent-color:#d6aa52}
-.keyboard{display:flex;justify-content:center;gap:3px;margin-top:25px;overflow-x:auto}
-.key{height:150px;min-width:38px;background:white;color:#111;border-radius:0 0 7px 7px;display:flex;align-items:end;justify-content:center;padding-bottom:8px;touch-action:none}
-.key.black{background:#17202b;color:white;height:95px;min-width:25px;margin-left:-14px;margin-right:-14px;z-index:2}
-small{color:#c7d2df}
+body{background:#071426;color:#e8c477;font-family:Arial;text-align:center;padding:25px}
+button{background:#d6aa52;border:0;padding:16px;border-radius:10px;font-size:17px}
 </style>
 </head>
 <body>
 <h1>🎻 SHEKO MUSIC</h1>
-<p>Professional Virtual Instruments</p>
-
-<div class="panel">
-<h3>VIOLIN</h3>
-<p id="status">Ready to play</p>
-<button onclick="startAudio()">START AUDIO</button>
-<button onclick="stopAll()">STOP</button>
-</div>
-
-<div class="panel">
-<label>Volume</label><br>
-<input id="volume" type="range" min="0" max="1" step=".01" value=".5">
-<br><br>
-<label>Vibrato</label><br>
-<input id="vibrato" type="range" min="0" max="10" value="3">
-<br><br>
-<label>Portamento</label><br>
-<input id="porta" type="range" min="0" max="1" step=".01" value=".15">
-</div>
-
-<div class="panel">
-<h3>Keyboard</h3>
-<div class="keyboard" id="keyboard"></div>
-<small>Докосни клавишите, за да свириш.</small>
-</div>
-
+<h3>Real Violin Sample Test</h3>
+<button onclick="play()">PLAY VIOLIN</button>
+<p id="status">Ready</p>
 <script>
-let ctx=null;
-let active={};
-let master=null;
-
-function startAudio(){
- if(!ctx){
-  ctx=new(window.AudioContext||window.webkitAudioContext)();
-  master=ctx.createGain();
-  master.gain.value=0.5;
-  master.connect(ctx.destination);
+let audio;
+async function play(){
+ const status=document.getElementById("status");
+ try{
+  if(!audio){
+   status.textContent="Loading violin...";
+   const response=await fetch("./373749__sgossner__solo-violin-vibrato-sustain-a4-llvln_arcovib_a4_p.wav");
+   if(!response.ok)throw Error("WAV file not found");
+   const data=await response.arrayBuffer();
+   const context=new AudioContext();
+   audio=await context.decodeAudioData(data);
+   window.ctx=context;
+  }
+  const source=ctx.createBufferSource();
+  source.buffer=audio;
+  source.connect(ctx.destination);
+  source.start();
+  status.textContent="Violin sample loaded!";
+ }catch(e){
+  status.textContent="Error: "+e.message;
  }
- ctx.resume();
- document.getElementById("status").innerText="Audio Ready";
 }
-
-function playNote(freq){
- if(!ctx) startAudio();
- if(ctx.state==="suspended")ctx.resume();
- if(active[freq])return;
- const osc=ctx.createOscillator();
- const gain=ctx.createGain();
- const filter=ctx.createBiquadFilter();
- const lfo=ctx.createOscillator();
- const lfoGain=ctx.createGain();
-
- osc.type="sawtooth";
- osc.frequency.value=freq;
- filter.type="lowpass";
- filter.frequency.value=2600;
- lfo.frequency.value=5;
- lfoGain.gain.value=Number(document.getElementById("vibrato").value);
- lfo.connect(lfoGain);
- lfoGain.connect(osc.frequency);
- gain.gain.setValueAtTime(0,ctx.currentTime);
- gain.gain.linearRampToValueAtTime(.22,ctx.currentTime+.12);
- osc.connect(filter);
- filter.connect(gain);
- gain.connect(master);
- osc.start();
- lfo.start();
- active[freq]={osc,gain,lfo};
-}
-
-function releaseNote(freq){
- const n=active[freq];
- if(!n)return;
- n.gain.gain.cancelScheduledValues(ctx.currentTime);
- n.gain.gain.setTargetAtTime(0,ctx.currentTime,.12);
- n.osc.stop(ctx.currentTime+.5);
- n.lfo.stop(ctx.currentTime+.5);
- delete active[freq];
-}
-
-function stopAll(){
- Object.keys(active).forEach(releaseNote);
- document.getElementById("status").innerText="Stopped";
-}
-
-const notes=[
- ["C4",261.63],["C#4",277.18],["D4",293.66],
- ["D#4",311.13],["E4",329.63],["F4",349.23],
- ["F#4",369.99],["G4",392],["G#4",415.30],
- ["A4",440],["A#4",466.16],["B4",493.88],
- ["C5",523.25],["D5",587.33],["E5",659.25],
- ["F5",698.46],["G5",783.99],["A5",880]
-];
-
-const keyboard=document.getElementById("keyboard");
-notes.forEach(([name,freq])=>{
- const key=document.createElement("div");
- key.className="key "+(name.includes("#")?"black":"");
- key.textContent=name;
- key.addEventListener("pointerdown",e=>{
-  e.preventDefault();
-  startAudio();
-  playNote(freq);
- });
- ["pointerup","pointerleave","pointercancel"].forEach(event=>{
-  key.addEventListener(event,()=>releaseNote(freq));
- });
- keyboard.appendChild(key);
-});
-
-document.getElementById("volume").oninput=e=>{
- if(master)master.gain.value=Number(e.target.value);
-};
 </script>
 </body>
 </html>
