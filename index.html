@@ -8,128 +8,214 @@
 <style>
 *{box-sizing:border-box}
 body{
-  margin:0;background:#071426;color:#fff;
-  font-family:Arial,sans-serif;text-align:center;
+ margin:0;background:#071426;color:white;
+ font-family:Arial;text-align:center;
 }
-header{padding:20px;color:#e4bd68}
+header{padding:20px;color:#d9b45f}
 h1{margin:0;font-size:30px}
-#status{padding:12px;color:#e4bd68}
-.controls{padding:12px}
-button{
-  background:#c9a24e;color:#071426;border:0;
-  border-radius:8px;padding:12px 18px;
-  font-weight:bold;margin:5px;
+.subtitle{letter-spacing:3px}
+.panel{padding:12px;margin:10px}
+.control{
+ background:#102744;border:1px solid #b9954d;
+ border-radius:12px;padding:14px;margin:10px auto;
+ max-width:500px;
 }
+label{display:block;color:#e3c477;margin:8px}
+input[type=range]{width:90%;accent-color:#d9b45f}
 .keyboard{
-  display:flex;justify-content:center;
-  height:230px;padding:10px;overflow-x:auto;
+ display:flex;justify-content:center;align-items:flex-start;
+ position:relative;height:220px;margin:20px 5px;
+ overflow-x:auto;padding:0 8px;
 }
 .key{
-  position:relative;min-width:42px;height:190px;
-  background:#fff;border:1px solid #222;
-  border-radius:0 0 6px 6px;color:#111;
-  display:flex;align-items:end;justify-content:center;
-  padding-bottom:12px;touch-action:none;
+ flex:0 0 42px;height:190px;background:#fff;
+ border:1px solid #222;border-radius:0 0 6px 6px;
+ color:#111;display:flex;align-items:end;
+ justify-content:center;padding-bottom:12px;
+ position:relative;touch-action:none;user-select:none;
 }
 .key.black{
-  background:#111;color:white;height:120px;
-  min-width:27px;margin-left:-14px;margin-right:-14px;
-  z-index:2;
+ flex:0 0 27px;height:120px;background:#111;
+ color:white;margin-left:-14px;margin-right:-14px;
+ z-index:2;border:1px solid #777;
 }
-.key.active{background:#d7b45d}
+.key.active{background:#d9b45f!important;color:#111}
+button{
+ background:#d9b45f;color:#071426;border:0;
+ border-radius:9px;padding:13px 22px;
+ font-weight:bold;font-size:16px;
+}
+#status{color:#e3c477;padding:12px}
 </style>
 </head>
 <body>
+
 <header>
 <h1>SHEKO MUSIC</h1>
-<p>REAL SOLO VIOLIN</p>
+<div class="subtitle">REAL SOLO VIOLIN</div>
 </header>
 
-<div id="status">Зареждане на цигулката...</div>
+<div id="status">Sheko Music е готова</div>
 
-<div class="controls">
-<button onclick="setVolume(0.8)">Сила +</button>
-<button onclick="setVolume(0.4)">Сила -</button>
+<div class="panel">
+ <div class="control">
+  <label>VOLUME</label>
+  <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">
+ </div>
+
+ <div class="control">
+  <label>PORTAMENTO</label>
+  <input id="porta" type="range" min="0" max="1" step="0.01" value="0">
+ </div>
+
+ <div class="control">
+  <label>VIBRATO</label>
+  <input id="vibrato" type="range" min="0" max="1" step="0.01" value="0.25">
+ </div>
 </div>
 
 <div class="keyboard" id="keyboard"></div>
 
 <script>
-const notes = [
-"C3","D3","E3","F3","G3","A3","B3",
-"C4","D4","E4","F4","G4","A4","B4",
-"C5","D5","E5","F5","G5","A5","B5"
-];
+const sample = new Audio("LLVln_ArcoVib_A3_f.wav");
+sample.preload = "auto";
+sample.loop = true;
 
-const samples = {};
 let volume = 0.8;
-
-function loadNote(note){
-  if(samples[note]) return samples[note];
-
-  const file = `LLVln_ArcoVib_${note}_f.wav`;
-  const audio = new Audio(file);
-  audio.preload = "auto";
-  audio.loop = false;
-  audio.volume = volume;
-  samples[note] = audio;
-  return audio;
-}
-
-function startNote(note, key){
-  const audio = loadNote(note);
-  audio.pause();
-  audio.currentTime = 0;
-  audio.volume = volume;
-  audio.play().catch(()=> {
-    document.getElementById("status").textContent =
-      "Неуспешно зареждане: " + note;
-  });
-  key.classList.add("active");
-  document.getElementById("status").textContent =
-    "Свири: " + note;
-}
-
-function stopNote(note, key){
-  const audio = samples[note];
-  if(audio){
-    audio.pause();
-    audio.currentTime = 0;
-  }
-  key.classList.remove("active");
-}
-
-function setVolume(v){
-  volume = v;
-  Object.values(samples).forEach(a=>a.volume=v);
-}
+let vibrato = 0.25;
+let portamento = 0;
+let currentRate = 1;
+let targetRate = 1;
+let activeKey = null;
+let vibratoTimer = null;
+let glideTimer = null;
+let vibratoPhase = 0;
 
 const keyboard = document.getElementById("keyboard");
+const statusText = document.getElementById("status");
+
+document.getElementById("volume").oninput = e => {
+ volume = Number(e.target.value);
+ sample.volume = volume;
+};
+
+document.getElementById("vibrato").oninput = e => {
+ vibrato = Number(e.target.value);
+};
+
+document.getElementById("porta").oninput = e => {
+ portamento = Number(e.target.value);
+};
+
+const notes = [
+ {n:"C4",s:261.63,b:false},
+ {n:"C#4",s:277.18,b:true},
+ {n:"D4",s:293.66,b:false},
+ {n:"D#4",s:311.13,b:true},
+ {n:"E4",s:329.63,b:false},
+ {n:"F4",s:349.23,b:false},
+ {n:"F#4",s:369.99,b:true},
+ {n:"G4",s:392,b:false},
+ {n:"G#4",s:415.30,b:true},
+ {n:"A4",s:440,b:false},
+ {n:"A#4",s:466.16,b:true},
+ {n:"B4",s:493.88,b:false},
+ {n:"C5",s:523.25,b:false},
+ {n:"C#5",s:554.37,b:true},
+ {n:"D5",s:587.33,b:false},
+ {n:"D#5",s:622.25,b:true},
+ {n:"E5",s:659.25,b:false},
+ {n:"F5",s:698.46,b:false},
+ {n:"F#5",s:739.99,b:true},
+ {n:"G5",s:783.99,b:false},
+ {n:"G#5",s:830.61,b:true},
+ {n:"A5",s:880,b:false}
+];
+
+function stopEffects(){
+ if(vibratoTimer) clearInterval(vibratoTimer);
+ if(glideTimer) clearInterval(glideTimer);
+ vibratoTimer = null;
+ glideTimer = null;
+}
+
+function startNote(note,key){
+ stopEffects();
+
+ const target = note.s / 440;
+ targetRate = target;
+
+ if(!sample.paused){
+  if(portamento > 0){
+   const start = sample.playbackRate;
+   const duration = 100 + portamento * 700;
+   const steps = 30;
+   let step = 0;
+   glideTimer = setInterval(()=>{
+    step++;
+    const p = Math.min(step/steps,1);
+    sample.playbackRate = start + (target-start)*p;
+    if(step >= steps){
+     clearInterval(glideTimer);
+     glideTimer = null;
+    }
+   },duration/steps);
+  }else{
+   sample.playbackRate = target;
+  }
+ }else{
+  sample.currentTime = 0;
+  sample.playbackRate = target;
+  sample.volume = volume;
+  sample.play().catch(()=>{
+   statusText.textContent = "Провери WAV файла в GitHub";
+  });
+ }
+
+ currentRate = target;
+ activeKey = key;
+ key.classList.add("active");
+ statusText.textContent = "Свири: " + note.n;
+
+ vibratoTimer = setInterval(()=>{
+  vibratoPhase += 0.35;
+  const amount = vibrato * 0.025;
+  sample.playbackRate =
+   targetRate * (1 + Math.sin(vibratoPhase)*amount);
+ },25);
+}
+
+function stopNote(key){
+ if(activeKey !== key) return;
+ stopEffects();
+ sample.pause();
+ sample.currentTime = 0;
+ key.classList.remove("active");
+ activeKey = null;
+ statusText.textContent = "Sheko Music е готова";
+}
 
 notes.forEach(note=>{
-  const key = document.createElement("div");
-  key.className = "key";
-  key.textContent = note;
+ const key = document.createElement("div");
+ key.className = note.b ? "key black" : "key";
+ key.textContent = note.n;
 
-  key.addEventListener("pointerdown",e=>{
-    e.preventDefault();
-    key.setPointerCapture(e.pointerId);
-    startNote(note,key);
-  });
+ key.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  key.setPointerCapture(e.pointerId);
+  startNote(note,key);
+ });
 
-  key.addEventListener("pointerup",()=>{
-    stopNote(note,key);
-  });
+ key.addEventListener("pointerup",()=>{
+  stopNote(key);
+ });
 
-  key.addEventListener("pointercancel",()=>{
-    stopNote(note,key);
-  });
+ key.addEventListener("pointercancel",()=>{
+  stopNote(key);
+ });
 
-  keyboard.appendChild(key);
+ keyboard.appendChild(key);
 });
-
-document.getElementById("status").textContent =
-  "Sheko Music е готова.";
 </script>
 </body>
 </html>
