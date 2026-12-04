@@ -4,44 +4,51 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SHEKO MUSIC</title>
+<title>SHEKO MUSIC V3</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#071326;color:#f5d58b;font-family:Arial;text-align:center}
-h1{color:#e8bd62;margin-top:24px}
-.panel{max-width:650px;margin:auto;padding:14px}
+h1{color:#e8bd62;margin-top:22px}
+.panel{max-width:700px;margin:auto;padding:14px}
+.control{background:#102541;padding:15px;border-radius:12px;margin:12px 0}
 button{background:#bd9144;color:#071326;border:0;padding:13px 20px;border-radius:8px;font-weight:bold}
 #status{color:#8ee0a4;min-height:24px}
-#keyboard{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin:25px auto}
-.key{width:43px;height:145px;background:white;color:#111;border-radius:0 0 7px 7px;display:flex;align-items:end;justify-content:center;padding-bottom:10px;touch-action:none}
-.key.active{background:#e8bd62}
-.control{background:#102541;padding:15px;border-radius:12px;margin:12px 0}
 input{width:85%;accent-color:#e8bd62}
+#keyboard{display:flex;justify-content:center;flex-wrap:wrap;gap:3px;margin:25px auto}
+.key{width:43px;height:145px;background:white;color:#111;border-radius:0 0 7px 7px;display:flex;align-items:end;justify-content:center;padding-bottom:10px;touch-action:none;user-select:none}
+.key.active{background:#e8bd62}
 </style>
 </head>
 <body>
 <h1>SHEKO MUSIC</h1>
-<p>SOLO VIOLIN V2</p>
+<p>REALISTIC SOLO VIOLIN V3</p>
+
 <div class="panel">
 <div class="control">
 <button id="start">ЗАРЕДИ ЦИГУЛКАТА</button>
 <p id="status">Очаква зареждане</p>
 </div>
+
 <div id="keyboard"></div>
+
 <div class="control">
 Динамика<br>
 <input id="volume" type="range" min="0" max="1" step=".01" value=".8">
-<br><br>
-Pitch Bend<br>
+
+<br><br>Pitch Bend<br>
 <input id="bend" type="range" min="-2" max="2" step=".01" value="0">
-<br><br>
-Vibrato<br>
+
+<br><br>Vibrato<br>
 <input id="vibrato" type="range" min="0" max="1" step=".01" value=".3">
-<br><br>
-Ribbon<br>
+
+<br><br>Portamento<br>
+<input id="porta" type="range" min="0" max="1" step=".01" value=".4">
+
+<br><br>Ribbon<br>
 <input id="ribbon" type="range" min="-1" max="1" step=".01" value="0">
 </div>
 </div>
+
 <script>
 const notes={
 G3:55,A3:57,C4:60,E4:64,G4:67,A4:69,
@@ -52,15 +59,11 @@ E6:88,G6:91,C7:96
 let ctx=null,master=null;
 let samples={};
 let active={};
-let loading=false;
-let loaded=false;
+let loading=false,loaded=false;
+let lastMidi=null;
 
 const status=document.getElementById("status");
 const keyboard=document.getElementById("keyboard");
-
-function fileName(note,dyn){
-return "LLVln_ArcoVib_"+note+"_"+dyn+".wav";
-}
 
 async function loadAll(){
 if(loading||loaded)return;
@@ -69,38 +72,30 @@ document.getElementById("start").disabled=true;
 status.textContent="Зареждане...";
 
 try{
-ctx=new (window.AudioContext||window.webkitAudioContext)();
+ctx=new(window.AudioContext||window.webkitAudioContext)();
 await ctx.resume();
-
 master=ctx.createGain();
 master.gain.value=.8;
 master.connect(ctx.destination);
 
-let count=0;
-let total=0;
-
+let count=0,total=0;
 for(const note of Object.keys(notes)){
 for(const dyn of ["p","f"]){
 total++;
 try{
-const response=await fetch(fileName(note,dyn));
-if(!response.ok)continue;
-const buffer=await response.arrayBuffer();
-samples[note+"_"+dyn]=await ctx.decodeAudioData(buffer);
+const r=await fetch("LLVln_ArcoVib_"+note+"_"+dyn+".wav");
+if(!r.ok)continue;
+const b=await r.arrayBuffer();
+samples[note+"_"+dyn]=await ctx.decodeAudioData(b);
 count++;
 status.textContent="Заредени "+count+" от "+total;
-}catch(error){
-console.log("Липсващ семпъл:",note,dyn);
+}catch(e){}
 }
 }
-}
-
 loaded=true;
-status.textContent=count+" семпъла заредени. Натисни клавиш.";
-if(count===0)status.textContent="Не са намерени WAV файлове.";
-}catch(error){
-status.textContent="Грешка при зареждането. Презареди страницата.";
-console.error(error);
+status.textContent=count+" семпъла заредени";
+}catch(e){
+status.textContent="Грешка при зареждането";
 }finally{
 loading=false;
 document.getElementById("start").disabled=false;
@@ -109,30 +104,47 @@ document.getElementById("start").disabled=false;
 
 function play(note,key){
 if(!loaded||!ctx||active[note])return;
+if(ctx.state==="suspended")ctx.resume();
+
 const dyn=Number(document.getElementById("volume").value)>.55?"f":"p";
 const buffer=samples[note+"_"+dyn]||samples[note+"_p"]||samples[note+"_f"];
-if(!buffer){
-status.textContent="Няма семпъл за "+note;
-return;
-}
+if(!buffer)return;
+
+const midi=notes[note];
 const source=ctx.createBufferSource();
 const gain=ctx.createGain();
+
 source.buffer=buffer;
 source.playbackRate.value=Math.pow(2,Number(document.getElementById("bend").value)/12);
 gain.gain.value=Number(document.getElementById("volume").value);
+
 source.connect(gain);
 gain.connect(master);
 source.start();
-active[note]={source,gain,key};
+
+active[note]={source,gain,key,midi};
 key.classList.add("active");
+
+if(lastMidi!==null && Number(document.getElementById("porta").value)>0){
+const time=Number(document.getElementById("porta").value)*.25;
+source.playbackRate.setTargetAtTime(
+Math.pow(2,(lastMidi-midi)/12),
+ctx.currentTime,time
+);
+source.playbackRate.setTargetAtTime(
+Math.pow(2,Number(document.getElementById("bend").value)/12),
+ctx.currentTime+time,time
+);
+}
+lastMidi=midi;
 }
 
 function stop(note){
-const voice=active[note];
-if(!voice)return;
-voice.gain.gain.setTargetAtTime(0,ctx.currentTime,.08);
-voice.source.stop(ctx.currentTime+.4);
-voice.key.classList.remove("active");
+const v=active[note];
+if(!v)return;
+v.gain.gain.setTargetAtTime(0,ctx.currentTime,.08);
+v.source.stop(ctx.currentTime+.4);
+v.key.classList.remove("active");
 delete active[note];
 }
 
@@ -142,7 +154,6 @@ key.className="key";
 key.textContent=note;
 key.onpointerdown=e=>{
 e.preventDefault();
-if(ctx&&ctx.state==="suspended")ctx.resume();
 play(note,key);
 };
 key.onpointerup=()=>stop(note);
@@ -158,7 +169,17 @@ if(master)master.gain.value=e.target.value;
 
 document.getElementById("bend").oninput=e=>{
 Object.values(active).forEach(v=>{
-v.source.playbackRate.value=Math.pow(2,Number(e.target.value)/12);
+v.source.playbackRate.setTargetAtTime(
+Math.pow(2,Number(e.target.value)/12),
+ctx.currentTime,.03
+);
+});
+};
+
+document.getElementById("bend").onchange=e=>{
+e.target.value=0;
+Object.values(active).forEach(v=>{
+v.source.playbackRate.setTargetAtTime(1,ctx.currentTime,.12);
 });
 };
 
