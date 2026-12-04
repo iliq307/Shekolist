@@ -3,389 +3,399 @@
 <html lang="bg">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SHEKO MUSIC V5</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:15px;background:#071426;color:white;font-family:Arial}
-h1{text-align:center;color:#e5c46b;letter-spacing:3px}
-.sub{text-align:center;color:#9eb4d0;font-size:12px}
-.panel{background:#10233d;border:1px solid #344d6b;border-radius:14px;padding:14px;margin:12px 0}
-button,select{background:#203c5c;color:white;border:1px solid #7186a1;border-radius:9px;padding:12px;font-size:15px}
-button.active{background:#d7b45b;color:#071426}
-button:disabled{opacity:.5}
-.row{display:flex;gap:8px;flex-wrap:wrap}
-.row button{flex:1}
-.control{margin:13px 0}
-label{display:block;color:#e5c46b;margin-bottom:7px}
-input[type=range]{width:100%;accent-color:#e5c46b}
-#status{font-size:13px;text-align:center;color:#a9c5e5;margin:12px 0}
-#keyboard{display:flex;overflow-x:auto;height:190px;padding:5px 2px;touch-action:pan-x}
-.key{flex:0 0 42px;height:175px;background:#fff;color:#111;border:1px solid #222;border-radius:0 0 6px 6px;touch-action:none;user-select:none}
-.key.black{background:#111;color:white;height:110px;flex-basis:28px;margin-left:-14px;margin-right:-14px;z-index:2}
-.key.down{background:#d8b75b}
-.key.black.down{background:#9c7628}
-.small{font-size:12px;color:#9eb4d0;text-align:center}
+body{
+ margin:0;background:#081426;color:#f5d58a;
+ font-family:Arial,sans-serif;text-align:center;padding:15px
+}
+h1{letter-spacing:3px;margin:12px}
+.sub{color:#aaa;margin-bottom:20px}
+.panel{
+ background:#12233b;border:1px solid #9b7938;
+ border-radius:14px;padding:15px;margin:12px auto;
+ max-width:650px
+}
+button{
+ background:#263c59;color:#fff;border:1px solid #b18b42;
+ border-radius:9px;padding:12px;margin:4px;
+ font-size:14px
+}
+button.active{background:#a77b27;color:#111}
+input{width:90%;accent-color:#d6aa50}
+label{display:block;margin:13px}
+#keyboard{
+ display:flex;justify-content:center;flex-wrap:wrap;
+ gap:3px;margin-top:15px
+}
+.key{
+ width:42px;height:135px;background:#eee;color:#111;
+ border-radius:0 0 7px 7px;display:flex;
+ align-items:end;justify-content:center;
+ padding-bottom:9px;font-size:12px;touch-action:none
+}
+.key.black{
+ background:#202633;color:white;height:90px;
+ width:32px;margin-left:-9px;margin-right:-9px;
+ z-index:2
+}
+.key.down{background:#d7ad55;color:#111}
+#status{color:#b9d5a5;font-size:13px}
 </style>
 </head>
 <body>
+
 <h1>SHEKO MUSIC</h1>
-<div class="sub">REALISTIC SOLO VIOLIN • VERSION 5</div>
-<div id="status">Натисни START AUDIO</div>
+<div class="sub">V5 • SOLO VIOLIN</div>
 
 <div class="panel">
-  <button id="start">START AUDIO</button>
-  <div class="row" style="margin-top:12px">
-    <button id="mono" class="active">MONO</button>
-    <button id="poly">POLY</button>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <button id="legato" class="active">LEGATO ON</button>
-    <button id="midi">CONNECT MIDI</button>
-  </div>
-  <div class="control">
-    <label>Volume</label>
-    <input id="volume" type="range" min="0" max="100" value="80">
-  </div>
-  <div class="control">
-    <label>Bow Control – сила на лъка</label>
-    <input id="bow" type="range" min="0" max="100" value="75">
-  </div>
+ <div>РЕЖИМ</div>
+ <button id="mono" class="active">MONO</button>
+ <button id="poly">POLY</button>
+ <div style="margin-top:12px">СИЛА НА ЗВУКА</div>
+ <label>Volume
+  <input id="volume" type="range" min="0" max="1"
+   step=".01" value=".8">
+ </label>
+ <label>Expression CC11
+  <input id="expression" type="range" min="0" max="127"
+   value="127">
+ </label>
 </div>
 
 <div class="panel">
-  <div class="control">
-    <label>Vibrato</label>
-    <input id="vibrato" type="range" min="0" max="100" value="15">
-  </div>
-  <div class="control">
-    <label>Portamento</label>
-    <input id="porta" type="range" min="0" max="100" value="12">
-  </div>
-  <div class="control">
-    <label>Pitch Bend range</label>
-    <select id="bendRange">
-      <option value="1">±1 semitone</option>
-      <option value="2" selected>±2 semitones</option>
-    </select>
-  </div>
-  <div class="control">
-    <label>Pitch Bend</label>
-    <input id="bend" type="range" min="-100" max="100" value="0">
-  </div>
-  <div class="control">
-    <label>Ribbon</label>
-    <input id="ribbon" type="range" min="-100" max="100" value="0">
-  </div>
+ <div>VIOLIN CONTROLS</div>
+ <label>Vibrato CC1
+  <input id="vibrato" type="range" min="0" max="127"
+   value="20">
+ </label>
+ <label>Portamento
+  <input id="porta" type="range" min="0" max="100"
+   value="12">
+ </label>
+ <label>Bow Control
+  <input id="bow" type="range" min="0" max="127"
+   value="100">
+ </label>
+ <label>Pitch Bend ±2
+  <input id="bend" type="range" min="-2" max="2"
+   step=".01" value="0">
+ </label>
+ <button id="bendReset">PITCH RESET</button>
 </div>
 
 <div class="panel">
-  <div class="small">СВИРИ С КЛАВИАТУРАТА НА ТЕЛЕФОНА</div>
-  <div id="keyboard"></div>
+ <div>КЛАВИАТУРА</div>
+ <div id="keyboard"></div>
+</div>
+
+<div class="panel">
+ <button id="start">START AUDIO</button>
+ <div id="status">Готов за работа</div>
+ <p style="font-size:12px;color:#aaa">
+ MIDI: Note On/Off • Pitch Bend • CC1 • CC7 • CC11
+ </p>
 </div>
 
 <script>
-const sampleNotes={
- G3:55,A3:57,C4:60,E4:64,G4:67,A4:69,
- C5:72,E5:76,G5:79,A5:81,C6:84,E6:88,
- G6:91,C7:96
+const files = {
+ 55:"LLVln_ArcoVib_G3",
+ 57:"LLVln_ArcoVib_A3",
+ 60:"LLVln_ArcoVib_C4",
+ 64:"LLVln_ArcoVib_E4",
+ 67:"LLVln_ArcoVib_G4",
+ 69:"LLVln_ArcoVib_A4",
+ 72:"LLVln_ArcoVib_C5",
+ 76:"LLVln_ArcoVib_E5",
+ 79:"LLVln_ArcoVib_G5",
+ 81:"LLVln_ArcoVib_A5",
+ 84:"LLVln_ArcoVib_C6",
+ 88:"LLVln_ArcoVib_E6",
+ 91:"LLVln_ArcoVib_G6",
+ 96:"LLVln_ArcoVib_C7"
 };
 
-let ctx=null,master=null;
+let ctx,master;
 let buffers={};
-let ready=false;
-let mono=true,legato=true;
 let voices=new Map();
-let held=[];
+let mono=true;
+let bendValue=0;
+let midiReady=false;
 let midiAccess=null;
-let midiExpression=1;
-let midiVibrato=0.15;
-let midiBend=0;
-let midiBendRange=2;
-let lastMidi=null;
 
 const $=id=>document.getElementById(id);
-const keyboard=$("keyboard");
+const status=$("status");
 
 async function startAudio(){
  if(!ctx){
-  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  ctx=new AudioContext();
   master=ctx.createGain();
   master.gain.value=.8;
   master.connect(ctx.destination);
  }
  if(ctx.state==="suspended") await ctx.resume();
- if(!ready){
-  $("status").textContent="Зареждам WAV файловете...";
-  let tasks=[];
-  for(const note of Object.keys(sampleNotes)){
-   for(const dyn of ["p","f"]){
-    const filename=`LLVln_ArcoVib_${note}_${dyn}.wav`;
-    tasks.push((async()=>{
-     try{
-      const response=await fetch(filename);
-      if(!response.ok) return;
-      buffers[note+"_"+dyn]=await ctx.decodeAudioData(await response.arrayBuffer());
-     }catch(e){console.log("Не е зареден "+filename)}
-    })());
-   }
-  }
-  await Promise.all(tasks);
-  ready=true;
-  const count=Object.keys(buffers).length;
-  $("status").textContent=count
-   ? "Готово! Заредени WAV файлове: "+count
-   : "Не намерих WAV файловете. Провери папката и имената.";
- }
+ status.textContent="Звукът е активен";
 }
 
-$("start").onclick=startAudio;
+async function loadSample(note,velocity){
+ const name=files[note];
+ if(!name)return null;
+ const suffix=velocity>=90?"f":"p";
+ const key=name+"_"+suffix;
+ if(buffers[key])return buffers[key];
 
-function setMode(value){
- mono=value==="mono";
- $("mono").classList.toggle("active",mono);
- $("poly").classList.toggle("active",!mono);
- if(mono && voices.size>1){
-  const keep=[...voices.keys()].pop();
-  for(const id of [...voices.keys()]) if(id!==keep) stopVoice(id);
- }
-}
-$("mono").onclick=()=>setMode("mono");
-$("poly").onclick=()=>setMode("poly");
-$("legato").onclick=()=>{
- legato=!legato;
- $("legato").textContent=legato?"LEGATO ON":"LEGATO OFF";
- $("legato").classList.toggle("active",legato);
-};
-
-function nearestSample(midi){
- let best=null,dist=Infinity;
- for(const [note,num] of Object.entries(sampleNotes)){
-  const d=Math.abs(num-midi);
-  if(d<dist){dist=d;best={note,num};}
- }
- return best;
-}
-
-function pitchFactor(){
- const range=Number($("bendRange").value);
- const screen=(Number($("bend").value)+Number($("ribbon").value))/100;
- const semitones=screen*range + midiBend*midiBendRange;
- return Math.pow(2,semitones/12);
-}
-
-function updatePitch(){
- if(!ctx)return;
- const factor=pitchFactor();
- for(const v of voices.values()){
-  v.source.playbackRate.setTargetAtTime(v.baseRate*factor,ctx.currentTime,.025);
- }
-}
-
-function stopVoice(id,quick=false){
- const v=voices.get(id);
- if(!v)return;
- const now=ctx.currentTime;
  try{
-  v.gain.gain.cancelScheduledValues(now);
-  v.gain.gain.setTargetAtTime(0,now,quick?.012:.045);
-  v.source.stop(now+(quick?.08:.2));
-  if(v.lfo)v.lfo.stop(now+(quick?.08:.2));
- }catch(e){}
- voices.delete(id);
+  const response=await fetch(key+".wav");
+  if(!response.ok)throw new Error("Sample not found");
+  const data=await response.arrayBuffer();
+  buffers[key]=await ctx.decodeAudioData(data);
+  return buffers[key];
+ }catch(e){
+  const other=name+(suffix==="f"?"_p":"_f");
+  if(buffers[other])return buffers[other];
+  try{
+   const r=await fetch(other+".wav");
+   if(!r.ok)return null;
+   buffers[other]=await ctx.decodeAudioData(await r.arrayBuffer());
+   return buffers[other];
+  }catch(err){return null}
+ }
 }
 
-function startNote(id,midi){
- if(!ready || !ctx)return;
- const sample=nearestSample(midi);
- const loud=Number($("bow").value)>=50;
- const dyn=loud?"f":"p";
- const buffer=buffers[sample.note+"_"+dyn]||
-              buffers[sample.note+"_p"]||
-              buffers[sample.note+"_f"];
- if(!buffer)return;
+function nearestNote(note){
+ const keys=Object.keys(files).map(Number);
+ return keys.reduce((a,b)=>
+  Math.abs(b-note)<Math.abs(a-note)?b:a);
+}
 
- const previous=mono?[...voices.values()].pop():null;
+function stopVoice(note){
+ const v=voices.get(note);
+ if(!v)return;
+ voices.delete(note);
+ const now=ctx.currentTime;
+ v.gain.gain.cancelScheduledValues(now);
+ v.gain.gain.setTargetAtTime(0,now,.025);
+ try{v.source.stop(now+.16)}catch(e){}
+ try{v.lfo.stop(now+.16)}catch(e){}
+}
+
+async function playNote(note,velocity=100){
+ await startAudio();
+
  if(mono){
-  for(const old of [...voices.keys()]){
-   stopVoice(old,legato && previous!==undefined);
-  }
+  for(const n of [...voices.keys()])stopVoice(n);
+ }
+
+ if(voices.has(note))stopVoice(note);
+
+ const sampleNote=nearestNote(note);
+ const buffer=await loadSample(sampleNote,velocity);
+ if(!buffer){
+  status.textContent="Не е намерен WAV файл за нотата";
+  return;
  }
 
  const source=ctx.createBufferSource();
- const gain=ctx.createGain();
  source.buffer=buffer;
+ source.loop=true;
+ source.loopStart=Math.min(.12,buffer.duration*.1);
+ source.loopEnd=Math.max(source.loopStart+.1,buffer.duration-.12);
 
- const baseRate=Math.pow(2,(midi-sample.num)/12);
- const target=baseRate*pitchFactor();
- const glide=Number($("porta").value)/100;
- const glideTime=.015+glide*.3;
-
- source.playbackRate.setValueAtTime(target,ctx.currentTime);
- if(mono && legato && previous && glide>0){
-  const from=previous.baseRate*pitchFactor();
-  source.playbackRate.setValueAtTime(from,ctx.currentTime);
-  source.playbackRate.linearRampToValueAtTime(target,ctx.currentTime+glideTime);
- }
-
- const velocity=1;
- gain.gain.setValueAtTime(0,ctx.currentTime);
- gain.gain.linearRampToValueAtTime(.9*velocity*midiExpression,ctx.currentTime+.035);
- source.connect(gain);
- gain.connect(master);
-
- const voice={source,gain,baseRate,midi,lfo:null,lfoGain:null};
- voices.set(id,voice);
- lastMidi=midi;
+ const gain=ctx.createGain();
+ gain.gain.value=0;
 
  const lfo=ctx.createOscillator();
  const lfoGain=ctx.createGain();
  lfo.type="sine";
  lfo.frequency.value=5.2;
- lfoGain.gain.value=baseRate*(Number($("vibrato").value)/100)*.018;
+ lfoGain.gain.value=0;
  lfo.connect(lfoGain);
- lfoGain.connect(source.playbackRate);
- lfo.start();
- voice.lfo=lfo;
- voice.lfoGain=lfoGain;
+ lfoGain.connect(source.detune);
 
- source.onended=()=>voices.delete(id);
- source.start();
-}
+ source.connect(gain);
+ gain.connect(master);
 
-function pressNote(id,midi){
- if(mono){
-  const existing=held.findIndex(x=>x.id===id);
-  if(existing>=0)return;
- }
- held.push({id,midi});
- startNote(id,midi);
-}
+ const rate=Math.pow(2,(note-sampleNote+bendValue)/12);
+ source.playbackRate.value=rate;
 
-function releaseNote(id){
- held=held.filter(x=>x.id!==id);
- if(mono && held.length){
-  const next=held[held.length-1];
-  startNote(next.id,next.midi);
- }else{
-  stopVoice(id);
- }
-}
+ const now=ctx.currentTime;
+ gain.gain.setTargetAtTime(
+  Math.max(.01,velocity/127),now,.035
+ );
 
-function resetBend(){
- $("bend").value=0;
- $("ribbon").value=0;
+ source.start(now);
+ lfo.start(now);
+
+ const v={source,gain,lfo,lfoGain,note};
+ voices.set(note,v);
+ updateVibrato();
  updatePitch();
 }
-$("bend").addEventListener("input",updatePitch);
-$("ribbon").addEventListener("input",updatePitch);
-$("bendRange").addEventListener("change",updatePitch);
-$("bend").addEventListener("pointerup",resetBend);
-$("bend").addEventListener("pointercancel",resetBend);
-$("ribbon").addEventListener("pointerup",resetBend);
-$("ribbon").addEventListener("pointercancel",resetBend);
-$("bend").addEventListener("change",resetBend);
-$("ribbon").addEventListener("change",resetBend);
 
-$("volume").oninput=e=>{
- if(master)master.gain.setTargetAtTime(Number(e.target.value)/100,ctx.currentTime,.03);
-};
-$("vibrato").oninput=e=>{
- for(const v of voices.values()){
-  if(v.lfoGain)v.lfoGain.gain.setTargetAtTime(
-   v.baseRate*Number(e.target.value)/100*.018,ctx.currentTime,.04
+function releaseNote(note){
+ stopVoice(note);
+}
+
+function updatePitch(){
+ if(!ctx)return;
+ for(const [note,v] of voices){
+  const sampleNote=nearestNote(note);
+  v.source.playbackRate.setTargetAtTime(
+   Math.pow(2,(note-sampleNote+bendValue)/12),
+   ctx.currentTime,.025
   );
  }
+}
+
+function updateVibrato(){
+ if(!ctx)return;
+ const amount=Number($("vibrato").value)/127;
+ for(const v of voices.values()){
+  v.lfoGain.gain.setTargetAtTime(
+   amount*22,ctx.currentTime,.06
+  );
+ }
+}
+
+function updateVolume(){
+ if(master){
+  master.gain.setTargetAtTime(
+   Number($("volume").value)*
+   (Number($("expression").value)/127),
+   ctx.currentTime,.03
+  );
+ }
+}
+
+$("start").onclick=startAudio;
+$("volume").oninput=updateVolume;
+$("expression").oninput=updateVolume;
+$("vibrato").oninput=updateVibrato;
+
+$("bend").oninput=e=>{
+ bendValue=Number(e.target.value);
+ updatePitch();
 };
-$("bow").oninput=()=>{};
+
+function resetBend(){
+ bendValue=0;
+ $("bend").value=0;
+ updatePitch();
+}
+$("bendReset").onclick=resetBend;
+
+$("bend").addEventListener("pointerup",resetBend);
+$("bend").addEventListener("pointercancel",resetBend);
+
+$("mono").onclick=()=>{
+ mono=true;
+ $("mono").classList.add("active");
+ $("poly").classList.remove("active");
+};
+$("poly").onclick=()=>{
+ mono=false;
+ $("poly").classList.add("active");
+ $("mono").classList.remove("active");
+};
+
+$("bow").oninput=e=>{
+ $("volume").value=Number(e.target.value)/127;
+ updateVolume();
+};
+
+const notes=[60,62,64,65,67,69,71,72,74,76,77,79,81,83,84];
+const black=[61,63,66,68,70,73,75,78,80,82,85];
 
 function buildKeyboard(){
- for(let midi=48;midi<=83;midi++){
-  const names=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-  const name=names[midi%12];
-  const octave=Math.floor(midi/12)-1;
-  const key=document.createElement("button");
-  key.className="key"+(name.includes("#")?" black":"");
-  key.textContent=name.includes("#")?"":name+octave;
-  key.addEventListener("pointerdown",async e=>{
+ const keyboard=$("keyboard");
+ notes.forEach(note=>{
+  const key=document.createElement("div");
+  key.className="key"+(black.includes(note)?" black":"");
+  key.textContent=["C","D","E","F","G","A","B"][note%12]||"";
+  key.dataset.note=note;
+
+  const down=e=>{
    e.preventDefault();
-   await startAudio();
-   key.setPointerCapture(e.pointerId);
    key.classList.add("down");
-   pressNote("touch_"+e.pointerId,midi);
-  });
-  const up=e=>{
-   key.classList.remove("down");
-   releaseNote("touch_"+e.pointerId);
+   playNote(note,100);
   };
+  const up=e=>{
+   e.preventDefault();
+   key.classList.remove("down");
+   releaseNote(note);
+  };
+
+  key.addEventListener("pointerdown",down);
   key.addEventListener("pointerup",up);
   key.addEventListener("pointercancel",up);
   key.addEventListener("lostpointercapture",up);
   keyboard.appendChild(key);
- }
+ });
 }
 buildKeyboard();
 
+/* MIDI INPUT */
 async function connectMIDI(){
  if(!navigator.requestMIDIAccess){
-  $("status").textContent="Този браузър не поддържа Web MIDI. Safari на iPhone не може да получи директно MIDI.";
+  status.textContent=
+   "Web MIDI не се поддържа в този браузър. Safari iPhone няма MIDI достъп.";
   return;
  }
+
  try{
   midiAccess=await navigator.requestMIDIAccess();
-  midiAccess.inputs.forEach(input=>input.onmidimessage=onMIDI);
+  midiReady=true;
+  midiAccess.inputs.forEach(input=>{
+   input.onmidimessage=onMIDI;
+  });
   midiAccess.onstatechange=()=>{
-   midiAccess.inputs.forEach(input=>input.onmidimessage=onMIDI);
+   midiAccess.inputs.forEach(input=>{
+    input.onmidimessage=onMIDI;
+   });
   };
-  $("status").textContent="MIDI е свързан. Избери MIDI вход.";
+  status.textContent="MIDI входът е готов";
  }catch(e){
-  $("status").textContent="MIDI достъпът не е разрешен или не е наличен.";
+  status.textContent="MIDI връзката не е разрешена";
  }
 }
 
 function onMIDI(event){
- const [statusByte,d1,d2]=event.data;
- const command=statusByte&0xf0;
- const channel=statusByte&0x0f;
- const id="midi_"+channel+"_"+d1;
+ const d=event.data;
+ const command=d[0]&0xF0;
+ const data1=d[1];
+ const data2=d[2];
 
- if(command===0x90 && d2>0){
-  pressNote(id,d1);
+ if(command===0x90 && data2>0){
+  playNote(data1,data2);
  }
- else if(command===0x80 || (command===0x90 && d2===0)){
-  releaseNote(id);
- }
- else if(command===0xB0){
-  if(d1===1){
-   $("vibrato").value=d2/127*100;
-   for(const v of voices.values()){
-    if(v.lfoGain)v.lfoGain.gain.setTargetAtTime(
-     v.baseRate*(d2/127)*.018,ctx.currentTime,.04
-    );
-   }
-  }
-  if(d1===11){
-   midiExpression=d2/127;
-   for(const v of voices.values()){
-    v.gain.gain.setTargetAtTime(.9*midiExpression,ctx.currentTime,.03);
-   }
-  }
-  if(d1===7 && master){
-   master.gain.setTargetAtTime(d2/127,ctx.currentTime,.03);
-   $("volume").value=d2/127*100;
-  }
+ else if(command===0x80 || (command===0x90&&data2===0)){
+  releaseNote(data1);
  }
  else if(command===0xE0){
-  const value=((d2<<7)|d1)-8192;
-  midiBend=value/8192;
+  const value=(data2*128+data1)-8192;
+  bendValue=(value/8192)*2;
+  $("bend").value=bendValue;
   updatePitch();
+ }
+ else if(command===0xB0){
+  if(data1===1){
+   $("vibrato").value=data2;
+   updateVibrato();
+  }
+  if(data1===7){
+   $("volume").value=data2/127;
+   updateVolume();
+  }
+  if(data1===11){
+   $("expression").value=data2;
+   updateVolume();
+  }
  }
 }
 
-$("midi").onclick=async()=>{
- await startAudio();
- await connectMIDI();
-};
+connectMIDI();
 </script>
 </body>
 </html>
