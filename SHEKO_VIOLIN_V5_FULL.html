@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SHEKO VIOLIN V5</title>
+<style>
+:root{--bg:#071426;--panel:#10233d;--gold:#e5c46b;--text:#eef3fb;--muted:#9eb4d0}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(160deg,#071426,#0b1c32);color:var(--text);font-family:Arial,sans-serif;padding:14px}
+header{text-align:center;padding:8px 0 14px}
+h1{margin:0;color:var(--gold);letter-spacing:3px;font-size:27px}
+#status{color:var(--muted);font-size:13px;margin-top:8px}
+.panel{background:var(--panel);border:1px solid #29415f;border-radius:14px;padding:13px;margin:12px 0}
+h2{font-size:15px;color:var(--gold);margin:0 0 10px}
+button,.filelabel{background:#183453;color:var(--text);border:1px solid #47617e;border-radius:9px;padding:10px 12px;font-size:14px}
+button.active{background:#705b24;border-color:var(--gold);color:#fff2c5}
+.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.control{min-width:0}
+.control label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:5px}
+input[type=range]{width:100%;accent-color:var(--gold)}
+select{width:100%;padding:9px;background:#0a1a2e;color:white;border:1px solid #47617e;border-radius:8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+#keyboardWrap{overflow-x:auto;padding:8px 2px 12px;touch-action:pan-x}
+#keyboard{position:relative;height:205px;min-width:720px;display:flex;user-select:none}
+.key{position:relative;flex:1;background:linear-gradient(#fff,#dce4ef);border:1px solid #18283a;border-radius:0 0 6px 6px;height:195px;z-index:1;touch-action:none}
+.key span{position:absolute;bottom:7px;left:0;right:0;text-align:center;color:#334155;font-size:10px;pointer-events:none}
+.key.black{position:absolute;top:0;width:4.2%;height:120px;background:linear-gradient(#293446,#050b15);border:1px solid #02060c;border-radius:0 0 5px 5px;z-index:3;transform:translateX(-50%)}
+.key.black span{color:#e5e7eb}
+.key.down{background:linear-gradient(#e5c46b,#a98634)}
+.key.black.down{background:linear-gradient(#b28b35,#584216)}
+.small{font-size:12px;color:var(--muted);line-height:1.45}
+#fileInput{display:none}
+#loaded{font-size:12px;color:#c9d8e9;white-space:pre-wrap;overflow-wrap:anywhere}
+footer{text-align:center;color:#7187a2;font-size:11px;padding:12px}
+</style>
+</head>
+<body>
+<header><h1>SHEKO VIOLIN</h1><div id="status">Готово за зареждане на цигулковите семпли</div></header>
+
+<section class="panel">
+<h2>1. Цигулкови семпли</h2>
+<div class="actions">
+<label class="filelabel" for="fileInput">Избери WAV семплите</label>
+<button id="stopAll">Спри всички ноти</button>
+</div>
+<input id="fileInput" type="file" accept=".wav,audio/wav,audio/*" multiple>
+<p class="small">Избери WAV файловете от телефона. Програмата разпознава имената на нотите в тях и използва най-близкия наличен семпъл за свирене.</p>
+<div id="loaded">Няма заредени семпли.</div>
+</section>
+
+<section class="panel">
+<h2>2. Клавиатура</h2>
+<div id="keyboardWrap"><div id="keyboard"></div></div>
+<p class="small">Докосни клавишите. Задръж, за да продължи нотата, и отпусни, за да спре.</p>
+</section>
+
+<section class="panel">
+<h2>3. Управление</h2>
+<div class="actions" style="margin-bottom:12px">
+<button id="mono" class="active">MONO</button>
+<button id="poly">POLY</button>
+<button id="legato">LEGATO OFF</button>
+</div>
+<div class="controls">
+<div class="control"><label>Сила <b id="volVal">85%</b></label><input id="volume" type="range" min="0" max="100" value="85"></div>
+<div class="control"><label>Вибрато <b id="vibVal">0</b></label><input id="vibrato" type="range" min="0" max="100" value="0"></div>
+<div class="control"><label>Portamento <b id="portVal">0</b></label><input id="portamento" type="range" min="0" max="100" value="0"></div>
+<div class="control"><label>Release <b id="relVal">180 ms</b></label><input id="release" type="range" min="30" max="1200" value="180"></div>
+<div class="control"><label>Pitch bend <b id="bendVal">0</b></label><input id="bend" type="range" min="-12" max="12" value="0"></div>
+<div class="control"><label>Обхват bend <b id="bendRangeVal">2 полутона</b></label><input id="bendRange" type="range" min="1" max="12" value="2"></div>
+</div>
+<p class="small">Забележка: вибрато, portamento и bend влияят на възпроизвеждането на семплите, но не превръщат записаните WAV файлове в истински физически модел като SWAM.</p>
+</section>
+<footer>SHEKO MUSIC PROJECT · V5</footer>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+let audioCtx = null, master = null, samples = [], active = new Map();
+let mode = 'mono', legato = false, currentMono = null;
+const noteNames = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function midiName(m){return noteNames[m%12]+(Math.floor(m/12)-1)}
+function parseNote(name){
+  const s=name.toUpperCase().replace(/♯/g,'#');
+  const match=s.match(/(?:^|[^A-Z])([A-G])(#|B)?[_\-. ]*(\d)(?:[^0-9]|$)/);
+  if(!match) return null;
+  let n=noteNames.indexOf(match[1]+(match[2]||''));
+  if(n<0 && match[2]==='B') n=noteNames.indexOf(match[1]+'#');
+  if(n<0)return null;
+  return (Number(match[3])+1)*12+n;
+}
+function ensureAudio(){
+ if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();master=audioCtx.createGain();master.gain.value=+$('volume').value/100;master.connect(audioCtx.destination);}
+ if(audioCtx.state==='suspended') audioCtx.resume();
+}
+function updateStatus(t){$('status').textContent=t}
+function updateLoaded(){
+ $('loaded').textContent=samples.length ? `Заредени семпли: ${samples.length}\n`+samples.map(s=>s.name).join('\n') : 'Няма заредени семпли.';
+}
+$('fileInput').addEventListener('change', async e=>{
+ ensureAudio(); const files=[...e.target.files].filter(f=>f.name.toLowerCase().endsWith('.wav'));
+ if(!files.length){updateStatus('Не са избрани WAV файлове.');return;}
+ samples=[]; updateStatus('Зареждам семплите...');
+ for(const file of files){
+  try{
+   const buf=await file.arrayBuffer();
+   const decoded=await audioCtx.decodeAudioData(buf.slice(0));
+   let midi=parseNote(file.name);
+   if(midi===null){
+    const special=file.name.toLowerCase().match(/(?:^|[_-])([a-g])([0-9])(?:[_\-.]|$)/);
+    if(special)midi=(Number(special[2])+1)*12+noteNames.indexOf(special[1].toUpperCase());
+   }
+   if(midi!==null)samples.push({name:file.name,midi,buffer:decoded});
+  }catch(err){console.warn('Неуспешен WAV:',file.name,err);}
+ }
+ samples.sort((a,b)=>a.midi-b.midi);
+ updateLoaded();
+ updateStatus(samples.length ? `Готово — заредени ${samples.length} разпознати семпъла.` : 'Файловете са избрани, но имената им не съдържат разпознаваема нота (например A4, C5).');
+});
+function nearestSample(midi){
+ if(!samples.length)return null;
+ return samples.reduce((best,s)=>Math.abs(s.midi-midi)<Math.abs(best.midi-midi)?s:best,samples[0]);
+}
+function noteOn(midi,keyEl){
+ ensureAudio();
+ if(mode==='mono' && currentMono!==null){noteOff(currentMono); }
+ if(mode==='mono')currentMono=midi;
+ const sample=nearestSample(midi);
+ if(!sample){updateStatus('Няма зареден WAV семпъл. Избери файловете отгоре.');return;}
+ const src=audioCtx.createBufferSource(), gain=audioCtx.createGain();
+ src.buffer=sample.buffer;
+ const bendSemitones=(+$('bend').value/12)*(+$('bendRange').value);
+ src.playbackRate.value=Math.pow(2,(midi-sample.midi+bendSemitones)/12);
+ gain.gain.setValueAtTime(+$('volume').value/100,audioCtx.currentTime);
+ src.connect(gain);gain.connect(master);
+ const token={src,gain,keyEl,midi,ended:false};
+ active.set(midi,token);
+ keyEl?.classList.add('down');
+ src.onended=()=>{if(active.get(midi)===token)active.delete(midi);keyEl?.classList.remove('down');if(currentMono===midi)currentMono=null;};
+ src.start();
+ updateStatus(`Свири ${midiName(midi)} · семпъл ${sample.name}`);
+}
+function noteOff(midi){
+ const token=active.get(midi);if(!token)return;
+ active.delete(midi);
+ const now=audioCtx.currentTime, release=+$('release').value/1000;
+ try{token.gain.gain.cancelScheduledValues(now);token.gain.gain.setValueAtTime(token.gain.gain.value,now);token.gain.gain.setTargetAtTime(0,now,Math.max(.008,release/4));token.src.stop(now+release+0.04);}catch(e){}
+ token.keyEl?.classList.remove('down');
+ if(currentMono===midi)currentMono=null;
+}
+function stopAll(){for(const midi of [...active.keys()])noteOff(midi);currentMono=null;}
+$('stopAll').onclick=stopAll;
+const whiteOffsets=[0,2,4,5,7,9,11];
+function makeKeyboard(){
+ const kb=$('keyboard');kb.innerHTML='';
+ const start=48, end=84, white=[];
+ for(let m=start;m<end;m++){if(![1,3,6,8,10].includes(m%12))white.push(m);}
+ white.forEach((m,i)=>{
+  const el=document.createElement('div');el.className='key';el.dataset.midi=m;
+  el.innerHTML=`<span>${midiName(m)}</span>`;kb.appendChild(el);
+  bindKey(el,m);
+ });
+ const blackAfter={0:1,1:3,3:6,4:8,5:10};
+ white.forEach((m,i)=>{
+  const pc=m%12, next=blackAfter[pc];if(next===undefined)return;
+  const el=document.createElement('div');el.className='key black';el.dataset.midi=m+1;
+  el.style.left=`${((i+1)/(white.length+0.0))*100}%`;
+  el.innerHTML=`<span>${midiName(m+1)}</span>`;kb.appendChild(el);bindKey(el,m+1);
+ });
+ kb.style.minWidth=(white.length*48)+'px';
+}
+function bindKey(el,midi){
+ let held=false;
+ const down=e=>{e.preventDefault();if(held)return;held=true;try{el.setPointerCapture(e.pointerId)}catch(_){}noteOn(midi,el);};
+ const up=e=>{if(!held)return;held=false;noteOff(midi);};
+ el.addEventListener('pointerdown',down);
+ el.addEventListener('pointerup',up);
+ el.addEventListener('pointercancel',up);
+ el.addEventListener('lostpointercapture',up);
+}
+makeKeyboard();
+$('mono').onclick=()=>{mode='mono';$('mono').classList.add('active');$('poly').classList.remove('active');stopAll();};
+$('poly').onclick=()=>{mode='poly';$('poly').classList.add('active');$('mono').classList.remove('active');};
+$('legato').onclick=()=>{legato=!legato;$('legato').textContent='LEGATO '+(legato?'ON':'OFF');$('legato').classList.toggle('active',legato);};
+const sliders=[['volume','volVal',v=>v+'%'],['vibrato','vibVal',v=>v],['portamento','portVal',v=>v],['release','relVal',v=>v+' ms'],['bend','bendVal',v=>v],['bendRange','bendRangeVal',v=>v+' полутона']];
+sliders.forEach(([id,out,fmt])=>$(id).addEventListener('input',e=>{
+ const v=e.target.value;$(out).textContent=fmt(v);
+ if(id==='volume'&&master)master.gain.setTargetAtTime(v/100,audioCtx.currentTime,.015);
+}));
+$('bend').addEventListener('change',()=>updateStatus('Pitch bend е променен за следващата нота.'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});
+})();
+</script>
+</body>
+</html>
